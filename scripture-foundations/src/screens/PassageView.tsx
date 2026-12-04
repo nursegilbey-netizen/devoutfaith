@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { StudyText } from '../components/WordStudy';
 import { chapterVerses, currentTranslation, OMITTED_NOTE } from '../bible/bible';
 import { BOOKS, chapterCount } from '../bible/books';
 import { formatPassage, passageFromId, validatePassage, type Passage } from '../bible/reference';
-import { linksFor, topicsForPassage } from '../content';
+import { comparisonsForPassage, linksFor, topicsForPassage } from '../content';
+import { Comparisons } from '../components/assess';
 import { REL_LABELS, type RelType } from '../content/types';
 import { cardId } from '../study/scheduler';
 import { useStudy } from '../study/store';
 import { Badge, Button, Chip, cx, Header, Page, SectionTitle } from '../components/ui';
-import { CrossRefItem, VerseBlock } from '../components/Scripture';
+import { CrossRefItem, TranslationNotes, VerseBlock } from '../components/Scripture';
 
 export default function PassageView() {
   const { id = '' } = useParams();
@@ -19,7 +21,9 @@ export default function PassageView() {
       return validatePassage(p).length ? null : p;
     } catch { return null; }
   }, [id]);
-  const [full, setFull] = useState(false);
+  const [params] = useSearchParams();
+  const [mode, setMode] = useState<'passage' | 'chapter' | 'study'>(params.get('study') ? 'study' : 'passage');
+  const full = mode === 'chapter';
   const [typeFilter, setTypeFilter] = useState<RelType | 'all'>('all');
   const [testament, setTestament] = useState<'all' | 'OT' | 'NT'>('all');
   const st = useStudy();
@@ -50,14 +54,20 @@ export default function PassageView() {
         right={<Badge tone="scripture">{currentTranslation().abbreviation}</Badge>} />
       <Page>
         <div className="mb-3 flex items-center gap-2">
-          <Chip active={!full} onClick={() => setFull(false)}>Passage</Chip>
-          <Chip active={full} onClick={() => setFull(true)}>Full chapter</Chip>
+          <Chip active={mode === 'passage'} onClick={() => setMode('passage')}>Passage</Chip>
+          <Chip active={mode === 'chapter'} onClick={() => setMode('chapter')}>Chapter</Chip>
+          <Chip active={mode === 'study'} onClick={() => setMode('study')}>Word study</Chip>
           <div className="flex-1" />
           <button onClick={() => goChapter(-1)} aria-label="Previous chapter" className="grid h-9 w-9 place-items-center rounded-full border border-line">‹</button>
           <button onClick={() => goChapter(1)} aria-label="Next chapter" className="grid h-9 w-9 place-items-center rounded-full border border-line">›</button>
         </div>
 
-        {!full ? (
+        {mode === 'study' ? (
+          <div className="rounded-2xl border border-line bg-surface p-4">
+            <StudyText verses={passage.segments.flatMap((s) => Array.from({ length: s.end - s.start + 1 }, (_, i) => ({ b: s.book, c: s.chapter, v: s.start + i })))} />
+            <p className="mt-3 border-t border-line pt-2 text-xs text-muted">Tap an underlined word for its Hebrew or Greek. Word study uses the King James Version.</p>
+          </div>
+        ) : !full ? (
           <div className="rounded-2xl border border-line bg-surface p-4"><VerseBlock passage={passage} /></div>
         ) : (
           chapters.map((k) => {
@@ -80,6 +90,8 @@ export default function PassageView() {
           })
         )}
 
+        <TranslationNotes passage={passage} />
+
         <div className="mt-3 flex gap-2">
           <Button variant={inReview ? 'secondary' : 'primary'} small disabled={inReview}
             onClick={() => st.ensureCards([cardId('text', passage.id), cardId('ref', passage.id)])}>
@@ -95,6 +107,8 @@ export default function PassageView() {
             </div>
           </>
         )}
+
+        <Comparisons items={comparisonsForPassage(passage)} title="Traditions read this passage differently" />
 
         <SectionTitle>Cross-references ({links.length})</SectionTitle>
         {links.length === 0 ? (
@@ -114,7 +128,6 @@ export default function PassageView() {
                 return (
                   <div key={i}>
                     <CrossRefItem x={{ ...l.xref, ref: formatPassage(other) }} direction={l.direction} />
-                    <p className="mt-0.5 px-1 text-[0.7rem] text-muted">via topic {l.topicId}{l.direction === 'in' ? ` · explanation written from ${formatPassage(l.from)}` : ''}</p>
                   </div>
                 );
               })}

@@ -4,6 +4,7 @@ import { searchText } from '../bible/bible';
 import { BOOKS } from '../bible/books';
 import { formatPassage, passageId, tryParseReference } from '../bible/reference';
 import { DOCTRINES, TOPICS } from '../content';
+import { isStrongs, normStrongs } from '../bible/strongs';
 import { Badge, Chip, Header, Page, SectionTitle } from '../components/ui';
 
 export default function Search() {
@@ -12,22 +13,28 @@ export default function Search() {
   const [testament, setTestament] = useState<'OT' | 'NT' | undefined>();
   const nav = useNavigate();
   const term = q.trim();
-  const ref = useMemo(() => (/\d/.test(term) ? tryParseReference(term) : null), [term]);
+  const ref = useMemo(() => (/\d/.test(term) && !isStrongs(term) ? tryParseReference(term) : null), [term]);
   const topics = term.length > 2 ? TOPICS.filter((t) => `${t.title} ${t.objective} ${t.crossRefs.map((x) => x.label).join(' ')}`.toLowerCase().includes(term.toLowerCase())) : [];
   const doctrines = term.length > 2 ? DOCTRINES.filter((d) => `${d.title} ${d.question}`.toLowerCase().includes(term.toLowerCase())) : [];
-  const verses = useMemo(() => (term.length > 2 && !ref ? searchText(term, 80, testament) : []), [term, ref, testament]);
+  const verses = useMemo(() => (term.length > 2 && !ref && !isStrongs(term) ? searchText(term, 80, testament) : []), [term, ref, testament]);
 
   return (
     <>
       <Header title="Search" back>
         <div className="mx-auto max-w-2xl px-4 pb-3">
           <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setParams({ q: e.target.value }, { replace: true }); }}
-            placeholder="Reference (John 3:16), word, or doctrine"
+            placeholder="Reference, word, doctrine, or Strong’s # (G3439)"
             className="h-12 w-full rounded-xl border border-line bg-surface px-4 text-base outline-none focus:border-accent"
             onKeyDown={(e) => { if (e.key === 'Enter' && ref) nav(`/passage/${encodeURIComponent(ref.id)}`); }} />
         </div>
       </Header>
       <Page>
+        {isStrongs(term) && (
+          <Link to={`/word/${normStrongs(term)}`} className="mb-3 block rounded-2xl border border-gold/50 bg-gold/10 p-4">
+            <p className="text-xs font-bold uppercase tracking-wide text-gold">Strong’s number</p>
+            <p className="font-serif text-xl font-semibold">Look up {normStrongs(term)} and every verse that uses it</p>
+          </Link>
+        )}
         {ref && (
           <Link to={`/passage/${encodeURIComponent(ref.id)}`} className="block rounded-2xl border border-accent/40 bg-accent-soft p-4">
             <p className="text-xs font-bold uppercase tracking-wide text-accent">Open reference</p>

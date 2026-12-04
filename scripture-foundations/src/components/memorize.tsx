@@ -56,7 +56,7 @@ export function ProgressiveHide({ passage, sessionSeed }: { passage: Passage; se
           );
         })}
       </p>
-      <p className="mt-2 text-xs text-muted">Tap a hidden word to peek. Positions stay the same all session and each level hides the previous level’s words plus more.</p>
+      <p className="mt-2 text-xs text-muted">Tap a hidden word to peek.</p>
     </div>
   );
 }

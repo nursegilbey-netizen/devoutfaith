@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { formatPassage, passageFromId } from '../bible/reference';
 import { lessonForQuestion, questionById } from '../content';
-import { cardKey, cardKind, humanInterval, newCard, previewIntervals, Rating, suggestRating, type Grade } from '../study/scheduler';
+import { cardKey, cardKind, newCard, Rating, suggestRating, type Grade } from '../study/scheduler';
+import { RatingButtons } from '../components/RatingButtons';
 import { dueCardIds, kindLabel, useStudy } from '../study/store';
 import { Badge, Button, Card, cx, Header, Page, pct } from '../components/ui';
 import { RefRecall, TypedRecall, ProgressiveHide } from '../components/memorize';
@@ -34,7 +35,7 @@ export default function Review() {
           <Card className="text-center">
             <p className="font-serif text-2xl font-semibold">{done.length ? 'Session complete' : 'All caught up'}</p>
             <p className="mt-2 text-muted">
-              {done.length ? `${done.length} reviewed · ${ok} recalled · ${done.length - ok} to relearn soon.` : 'Nothing is due right now. Complete a lesson or add passages from the passage viewer.'}
+              {done.length ? `${done.length} reviewed · ${ok} remembered · ${done.length - ok} coming back soon.` : 'Nothing is due right now. Complete a lesson or add passages from the passage viewer.'}
             </p>
             <Button className="mt-4" onClick={() => nav('/')}>Back to dashboard</Button>
           </Card>
@@ -47,7 +48,6 @@ export default function Review() {
   const kind = cardKind(id);
   const key = cardKey(id);
   const card = st.cards[id] ?? newCard();
-  const prev = previewIntervals(card);
   const suggested = score !== undefined ? suggestRating(score) : undefined;
 
   const rate = (r: Grade) => {
@@ -60,7 +60,7 @@ export default function Review() {
 
   return (
     <>
-      <Header title="Review" subtitle={`${i + 1} of ${queue.length} · ${counts.text} text · ${counts.ref} reference · ${counts.q} understanding`}>
+      <Header title="Review" subtitle={`${i + 1} of ${queue.length}`}>
         <div className="mx-auto h-1 max-w-2xl bg-sunk"><div className="h-full bg-accent transition-all" style={{ width: `${(i / queue.length) * 100}%` }} /></div>
       </Header>
       <Page key={id}>
@@ -73,19 +73,9 @@ export default function Review() {
         {kind === 'q' && <QuestionCard qid={key} onScore={setScore} />}
 
         <div className="mt-6">
-          <p className="mb-2 text-center text-xs text-muted">
-            {score !== undefined ? <>Score {pct(score)} — suggested rating highlighted.</> : 'Answer first, or rate from memory.'}
-          </p>
-          <div className="grid grid-cols-4 gap-1.5">
-            {([Rating.Again, Rating.Hard, Rating.Good, Rating.Easy] as Grade[]).map((r) => (
-              <button key={r} onClick={() => rate(r)}
-                className={cx('rounded-xl border py-2.5 text-sm font-semibold transition',
-                  suggested === r ? 'border-accent bg-accent text-surface dark:text-paper' : 'border-line bg-surface hover:bg-sunk')}>
-                {['', 'Again', 'Hard', 'Good', 'Easy'][r]}
-                <span className="block text-xs font-normal opacity-75">{humanInterval(prev[r])}</span>
-              </button>
-            ))}
-          </div>
+          <p className="mb-2 font-semibold">How well did you remember it?</p>
+          {score !== undefined && <p className="mb-2 text-xs text-muted">You scored {pct(score)} — the highlighted choice matches that.</p>}
+          <RatingButtons card={card} suggested={suggested} onPick={rate} />
         </div>
       </Page>
     </>

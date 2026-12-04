@@ -4,6 +4,8 @@ import { formatRef, parseReference } from '../bible/reference';
 import { useStudy } from '../study/store';
 import { Badge, Button, Callout, Card, Header, Meter, Page, SectionTitle, pct } from '../components/ui';
 import { CrossRefItem, PassageCard } from '../components/Scripture';
+import { Comparisons } from '../components/assess';
+import { comparisonsForTopic } from '../content';
 
 export function Library() {
   const st = useStudy();
@@ -105,10 +107,12 @@ export function TopicView() {
             const p = parseReference(r);
             return (
               <PassageCard key={r} passage={p}>
-                <div className="mt-2 flex gap-2 text-xs">
-                  <Badge tone="neutral">Words {pct(st.textMastery[p.id])}</Badge>
-                  <Badge tone="neutral">Reference {pct(st.refMastery[p.id])}</Badge>
-                </div>
+                {(st.textMastery[p.id] !== undefined || st.refMastery[p.id] !== undefined) && (
+                  <div className="mt-2 flex gap-2 text-xs">
+                    <Badge tone="neutral">Wording {pct(st.textMastery[p.id])}</Badge>
+                    <Badge tone="neutral">Reference {pct(st.refMastery[p.id])}</Badge>
+                  </div>
+                )}
               </PassageCard>
             );
           })}
@@ -117,9 +121,11 @@ export function TopicView() {
         <SectionTitle>Cross-references and connections</SectionTitle>
         <div className="space-y-2">{main.map((x) => <CrossRefItem key={x.ref} x={x} />)}</div>
 
-        <SectionTitle>Interpretive comparison / caution</SectionTitle>
-        <Callout title="Caution">{t.caution}</Callout>
+        <SectionTitle>Keep in mind</SectionTitle>
+        <p className="rounded-xl bg-sunk p-3 text-sm leading-relaxed">{t.caution}</p>
         {challenges.length > 0 && <div className="mt-2 space-y-2">{challenges.map((x) => <CrossRefItem key={x.ref} x={x} />)}</div>}
+
+        <Comparisons items={comparisonsForTopic(t)} />
 
         <SectionTitle>Understanding exercise</SectionTitle>
         <Card><p>{t.exercise}</p></Card>

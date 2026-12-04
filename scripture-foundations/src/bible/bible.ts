@@ -33,7 +33,7 @@ export interface TranslationInfo {
 export const TRANSLATIONS: Record<TranslationId, TranslationInfo> = {
   KJV: {
     id: 'KJV', abbreviation: 'KJV', name: kjvManifest.name, license: kjvManifest.license, file: 'kjv.json', manifest: kjvManifest,
-    description: 'Classic 1611/1769 English. The wording quoted in lesson questions.',
+    description: 'Classic 1611/1769 English.',
   },
   BSB: {
     id: 'BSB', abbreviation: 'BSB', name: bsbManifest.name, license: bsbManifest.license, file: 'bsb.json', manifest: bsbManifest,
@@ -66,6 +66,16 @@ export function loadBible(id: TranslationId = current): Promise<BibleData> {
   }
   return loading[id]!.then((d) => { current = id; return d; });
 }
+
+/** Load a translation without switching the one the reader is using (word study always uses the KJV). */
+export async function fetchTranslation(id: TranslationId): Promise<BibleData> {
+  if (cache[id]) return cache[id]!;
+  const prev = current;
+  const d = await loadBible(id);
+  current = prev;
+  return d;
+}
+export const translationData = (id: TranslationId) => cache[id];
 
 function need(): BibleData {
   const d = cache[current];

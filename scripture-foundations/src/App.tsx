@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
-import { HashRouter, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { HashRouter, MemoryRouter, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+
+/** Inside a hosted preview frame the URL hash isn't ours to use, so navigate in memory there. */
+const framed = (() => { try { return window.self !== window.top; } catch { return true; } })();
+const Router = framed ? MemoryRouter : HashRouter;
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { StatusBar, Style } from '@capacitor/status-bar';
@@ -14,6 +18,7 @@ import { DoctrineList, DoctrineView } from './screens/Doctrine';
 import Progress from './screens/Progress';
 import Settings from './screens/Settings';
 import Search from './screens/Search';
+import Word from './screens/Word';
 import { cx } from './components/ui';
 
 function useTheme() {
@@ -102,7 +107,7 @@ export default function App() {
   }
 
   return (
-    <HashRouter>
+    <Router>
       <BackButton />
       {/* Re-key on translation so every screen re-renders with the newly loaded text. */}
       <Routes key={loaded}>
@@ -118,9 +123,10 @@ export default function App() {
         <Route path="/progress" element={<Progress />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/search" element={<Search />} />
+        <Route path="/word/:id" element={<Word />} />
         <Route path="*" element={<Home />} />
       </Routes>
       <BottomNav />
-    </HashRouter>
+    </Router>
   );
 }

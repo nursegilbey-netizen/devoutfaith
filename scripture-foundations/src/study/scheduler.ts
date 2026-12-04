@@ -81,3 +81,25 @@ export function humanInterval(due: Date, now = new Date()): string {
   if (months < 12) return `${months}mo`;
   return `${(days / 365).toFixed(1)}y`;
 }
+
+/** Plain-language labels for the four FSRS ratings. */
+export const RATING_LABEL: Record<Grade, string> = {
+  [Rating.Again]: 'Forgot it',
+  [Rating.Hard]: 'Struggled',
+  [Rating.Good]: 'Got it',
+  [Rating.Easy]: 'Knew it well',
+} as Record<Grade, string>;
+
+/** "See again in 10 minutes", "Tomorrow", "In 3 days" — when this item will come back. */
+export function whenAgain(due: Date, now = new Date()): string {
+  const mins = Math.max(1, Math.round((due.getTime() - now.getTime()) / 60000));
+  if (mins < 60) return `Again in ${mins} min`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 20) return `Again in ${hrs} hr${hrs === 1 ? '' : 's'}`;
+  const days = Math.max(1, Math.round(hrs / 24));
+  if (days === 1) return 'Tomorrow';
+  if (days < 14) return `In ${days} days`;
+  if (days < 60) return `In ${Math.round(days / 7)} weeks`;
+  if (days < 365) return `In ${Math.round(days / 30)} months`;
+  return `In ${(days / 365).toFixed(1)} years`;
+}

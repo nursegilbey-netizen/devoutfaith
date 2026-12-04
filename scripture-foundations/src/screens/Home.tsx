@@ -1,8 +1,8 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { CATEGORIES, LESSONS, TOPICS, lessonKeyForTopic, resolveLesson, topicsInCategory } from '../content';
+import { CATEGORIES, LESSONS, TOPICS, categoryById, lessonKeyForTopic, resolveLesson, topicsInCategory } from '../content';
 import { formatRef } from '../bible/reference';
 import { dueCardIds, masterySummary, streak, todayKey, useStudy } from '../study/store';
-import { Badge, Button, Card, Header, Meter, Page, SectionTitle } from '../components/ui';
+import { Header, Meter, Page, SectionTitle } from '../components/ui';
 
 export default function Home() {
   const st = useStudy();
@@ -13,15 +13,19 @@ export default function Home() {
   const today = todayKey();
   const lessonsToday = Object.values(st.lessons).filter((l) => l.completedAt && todayKey(new Date(l.completedAt)) === today).length;
   const reviewsToday = st.events.filter((e) => todayKey(new Date(e.at)) === today).length;
+
   const last = st.lastLesson ? resolveLesson(st.lastLesson) : null;
   const lastDone = st.lastLesson ? st.lessons[st.lastLesson]?.completedAt : undefined;
   const nextTopic = TOPICS.find((t) => !st.lessons[lessonKeyForTopic(t)]?.completedAt);
-  const hour = new Date().getHours();
-  const greet = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const resume = last && !lastDone;
+  const heroKey = resume ? st.lastLesson! : nextTopic ? lessonKeyForTopic(nextTopic) : undefined;
+  const hero = heroKey ? resolveLesson(heroKey) : null;
+  const heroCat = hero?.topic ? categoryById(hero.topic.categoryId) : undefined;
+  const hasActivity = st.activityDays.length > 0;
 
   return (
     <>
-      <Header title="Scripture Foundations" subtitle={greet}
+      <Header title="Scripture Foundations"
         right={
           <div className="flex items-center gap-1">
             <Link to="/search" aria-label="Search" className="grid h-10 w-10 place-items-center rounded-full hover:bg-sunk">
@@ -33,81 +37,94 @@ export default function Home() {
           </div>
         } />
       <Page>
-        <div className="grid grid-cols-3 gap-2">
-          <div className="rounded-2xl bg-ink p-3 text-paper">
-            <p className="text-[0.7rem] uppercase tracking-wide opacity-70">Streak</p>
-            <p className="text-3xl font-semibold tabular-nums">{s}<span className="ml-1 text-sm font-normal opacity-70">day{s === 1 ? '' : 's'}</span></p>
-          </div>
-          <div className="rounded-2xl border border-line bg-surface p-3">
-            <p className="text-[0.7rem] uppercase tracking-wide text-muted">Reviews today</p>
-            <p className="text-3xl font-semibold tabular-nums">{reviewsToday}</p>
-          </div>
-          <div className="rounded-2xl border border-line bg-surface p-3">
-            <p className="text-[0.7rem] uppercase tracking-wide text-muted">Lessons</p>
-            <p className="text-3xl font-semibold tabular-nums">{lessonsToday}<span className="text-sm font-normal text-muted">/{st.settings.dailyLessonGoal}</span></p>
-          </div>
-        </div>
-
-        <Card className="mt-3 border-accent/30 bg-accent-soft">
-          <div className="flex items-center gap-3">
-            <div className="flex-1">
-              <p className="font-semibold">{due.length ? `${due.length} review${due.length === 1 ? '' : 's'} due` : 'No reviews due'}</p>
-              <p className="text-sm text-muted">{due.length ? 'Text, reference, and understanding — each scheduled on its own.' : 'Finish a lesson to start building your review queue.'}</p>
+        {/* 1 — the next thing to study */}
+        {hero && heroKey && (
+          <button onClick={() => nav(`/lesson/${heroKey}`)}
+            className="block w-full overflow-hidden rounded-3xl border border-line bg-surface text-left shadow-sm transition active:scale-[0.99]">
+            <div className="h-1.5" style={{ background: heroCat?.color ?? 'var(--accent)' }} />
+            <div className="p-5">
+              <p className="text-xs font-bold uppercase tracking-wide text-muted">
+                {resume ? 'Continue where you left off' : 'Start here'}{hero.topic ? ` · Topic ${hero.topic.id}` : ''}
+              </p>
+              <p className="mt-1 font-serif text-2xl font-semibold leading-tight">{hero.title}</p>
+              <p className="mt-1 text-sm text-muted">{hero.memorize.map(formatRef).join(' · ')}</p>
+              <span className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-accent px-5 font-semibold text-surface dark:text-paper">
+                {resume ? 'Continue lesson' : 'Begin lesson'}
+              </span>
             </div>
-            <Button onClick={() => nav('/review')} disabled={!due.length}>Review</Button>
-          </div>
-        </Card>
-
-        {last && !lastDone ? (
-          <Card className="mt-3" onClick={() => nav(`/lesson/${st.lastLesson}`)}>
-            <p className="text-xs font-bold uppercase tracking-wide text-muted">Continue</p>
-            <p className="mt-0.5 font-semibold">{last.title}</p>
-            <p className="text-sm text-muted">{last.memorize.map(formatRef).join(' · ')}</p>
-          </Card>
-        ) : nextTopic && (
-          <Card className="mt-3" onClick={() => nav(`/lesson/${lessonKeyForTopic(nextTopic)}`)}>
-            <p className="text-xs font-bold uppercase tracking-wide text-muted">Up next · Topic {nextTopic.id}</p>
-            <p className="mt-0.5 font-semibold">{nextTopic.title}</p>
-            <p className="text-sm text-muted">{nextTopic.memorize.map(formatRef).join(' · ')}</p>
-          </Card>
+          </button>
         )}
 
-        <SectionTitle action={<Link to="/progress" className="text-xs font-semibold text-accent">Details</Link>}>Four competencies</SectionTitle>
-        <Card className="grid grid-cols-2 gap-x-5 gap-y-3">
-          <Meter label="Text recall" value={m.text} />
-          <Meter label="Reference recall" value={m.ref} color="var(--gold)" />
-          <Meter label="Understanding" value={m.comprehension} color="var(--ok)" />
-          <Meter label="Cross-reference" value={m.crossRef} color="var(--interp)" />
-        </Card>
+        {due.length > 0 && (
+          <Link to="/review" className="mt-3 flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent-soft text-accent">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M21 12a9 9 0 1 1-3-6.7" /><path d="M21 4v5h-5" /></svg>
+            </span>
+            <span className="flex-1 text-sm"><b>{due.length} {due.length === 1 ? 'passage' : 'items'} ready to review</b><br /><span className="text-muted">A few minutes keeps them fresh.</span></span>
+            <span className="text-accent">›</span>
+          </Link>
+        )}
 
+        {/* 2 — full lessons */}
         <SectionTitle>Featured lessons</SectionTitle>
         <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
-          {LESSONS.map((l) => (
-            <button key={l.id} onClick={() => nav(`/lesson/${l.id}`)}
-              className="w-64 shrink-0 snap-start rounded-2xl border border-line bg-surface p-4 text-left">
-              <Badge tone="gold">Full lesson</Badge>
-              <p className="mt-2 font-serif text-lg font-semibold leading-snug">{l.memorize.map(formatRef).join(' + ')}</p>
-              <p className="mt-1 text-sm text-muted">{l.title}</p>
-              {st.lessons[l.id]?.completedAt && <p className="mt-2 text-xs font-semibold text-ok">✓ Completed</p>}
-            </button>
-          ))}
+          {LESSONS.map((l) => {
+            const cat = categoryById(Number(l.topicIds[0].split('.')[0]));
+            return (
+              <button key={l.id} onClick={() => nav(`/lesson/${l.id}`)}
+                className="w-64 shrink-0 snap-start overflow-hidden rounded-2xl border border-line bg-surface text-left">
+                <div className="h-1" style={{ background: cat.color }} />
+                <div className="p-4">
+                  <p className="font-serif text-lg font-semibold leading-snug">{l.memorize.map(formatRef).join(' + ')}</p>
+                  <p className="mt-1 text-sm text-muted">{l.title}</p>
+                  {st.lessons[l.id]?.completedAt && <p className="mt-2 text-xs font-semibold text-ok">✓ Completed</p>}
+                </div>
+              </button>
+            );
+          })}
         </div>
 
-        <SectionTitle action={<Link to="/library" className="text-xs font-semibold text-accent">Library</Link>}>Categories</SectionTitle>
-        <div className="grid grid-cols-2 gap-2">
+        {/* 3 — categories */}
+        <SectionTitle action={<Link to="/library" className="text-xs font-semibold text-accent">All topics</Link>}>Explore by category</SectionTitle>
+        <div className="space-y-2">
           {CATEGORIES.map((c) => {
             const ts = topicsInCategory(c.id);
             const done = ts.filter((t) => st.lessons[lessonKeyForTopic(t)]?.completedAt).length;
             return (
-              <Link key={c.id} to={`/category/${c.id}`} className="rounded-2xl border border-line bg-surface p-3">
-                <div className="mb-2 h-1 w-8 rounded-full" style={{ background: c.color }} />
-                <p className="text-sm font-semibold leading-tight">{c.title}</p>
-                <p className="mt-1 text-xs text-muted">{done}/{ts.length} topics</p>
-                <div className="mt-2"><Meter value={done / ts.length} color={c.color} compact /></div>
+              <Link key={c.id} to={`/category/${c.id}`} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-3">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl font-serif text-lg font-semibold text-white" style={{ background: c.color }}>{c.id}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold leading-tight">{c.title}</span>
+                  <span className="block truncate text-sm text-muted">{c.summary}</span>
+                </span>
+                <span className="text-xs tabular-nums text-muted">{done}/{ts.length}</span>
               </Link>
             );
           })}
         </div>
+
+        {/* 4 — stats, kept small */}
+        {hasActivity && (
+          <>
+            <SectionTitle action={<Link to="/progress" className="text-xs font-semibold text-accent">Details</Link>}>Your progress</SectionTitle>
+            <div className="rounded-2xl border border-line bg-surface p-4">
+              <div className="flex justify-between text-center text-sm">
+                <div><p className="text-xl font-semibold tabular-nums">{s}</p><p className="text-xs text-muted">day streak</p></div>
+                <div><p className="text-xl font-semibold tabular-nums">{reviewsToday}</p><p className="text-xs text-muted">reviews today</p></div>
+                <div><p className="text-xl font-semibold tabular-nums">{lessonsToday}/{st.settings.dailyLessonGoal}</p><p className="text-xs text-muted">lessons today</p></div>
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-x-5 gap-y-3">
+                <Meter label="Wording" value={m.text} compact />
+                <Meter label="References" value={m.ref} color="var(--gold)" compact />
+                <Meter label="Understanding" value={m.comprehension} color="var(--ok)" compact />
+                <Meter label="Connections" value={m.crossRef} color="var(--interp)" compact />
+              </div>
+            </div>
+          </>
+        )}
+        {!hasActivity && (
+          <p className="mt-6 text-center text-sm text-muted">Your streak and progress will appear here after your first lesson.</p>
+        )}
       </Page>
     </>
   );

@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
 import type { Perspective, Question } from '../content/types';
-import { LENSES } from '../content/types';
+import { Link } from 'react-router-dom';
+import type { Comparison } from '../content';
 import { formatRef } from '../bible/reference';
 import { shuffle } from '../study/text';
 import { useStudy } from '../study/store';
 import { RefButton } from './Scripture';
 import { Badge, Button, cx, Prose } from './ui';
+import { traditionName, viewsFor } from '../content/traditions';
 
 /** Multiple choice with a rationale for every choice and linked evidence. */
 export function MCQuestion({ q, onAnswer }: { q: Extract<Question, { kind: 'mc' }>; onAnswer?: (correct: boolean) => void }) {
@@ -125,28 +127,115 @@ export function MatchExercise({ prompt, pairs, seed, onScore }: { prompt: string
   );
 }
 
-/** Labeled interpretive perspectives; the user's study lens is highlighted, never hides other views. */
-export function Perspectives({ items }: { items: Perspective[] }) {
-  const lens = useStudy((s) => s.settings.lens);
-  const sorted = [...items].sort((a, b) => Number(b.lens === lens && lens !== 'broad') - Number(a.lens === lens && lens !== 'broad'));
+function PerspectiveCard({ p, mine }: { p: Perspective; mine?: boolean }) {
+  return (
+    <div className={cx('rounded-xl border bg-surface p-3', mine ? 'border-interp/50' : 'border-line')}>
+      <p className="mb-1 text-sm font-semibold text-interp">{p.tradition}{mine && <span className="ml-1.5 align-middle"><Badge tone="interp">Your tradition</Badge></span>}</p>
+      <p className="text-sm leading-relaxed"><Prose text={p.summary} /></p>
+      <div className="mt-1.5 flex flex-wrap gap-x-2 gap-y-1 text-sm">
+        {p.refs.map((r) => <RefButton key={r} refStr={r} />)}
+      </div>
+    </div>
+  );
+}
+
+const OUTSIDE_HEADING: Record<NonNullable<Perspective['outside']>, string> = {
+  'non-nicene': 'Outside historic Nicene Christianity',
+  jewish: 'Jewish interpretation',
+};
+
+/** Lists views, with those outside historic Christian orthodoxy under their own headings. */
+function GroupedViews({ items, mine = [] }: { items: Perspective[]; mine?: Perspective[] }) {
+  const inside = items.filter((p) => !p.outside);
+  const groups = (Object.keys(OUTSIDE_HEADING) as NonNullable<Perspective['outside']>[])
+    .map((g) => ({ g, list: items.filter((p) => p.outside === g) }))
+    .filter((x) => x.list.length);
   return (
     <div className="space-y-2">
-      {sorted.map((p, i) => {
-        const mine = lens !== 'broad' && p.lens === lens;
-        return (
-          <div key={i} className={cx('rounded-xl border p-3', mine ? 'border-interp bg-interp-soft' : 'border-line bg-surface')}>
-            <div className="mb-1 flex flex-wrap items-center gap-1.5">
-              <Badge tone="interp">Interpretation</Badge>
-              <span className="text-sm font-semibold">{p.tradition}</span>
-              {mine && <Badge tone="gold">Your lens · {LENSES.find((l) => l.id === lens)?.label}</Badge>}
-            </div>
-            <p className="text-sm leading-relaxed">{p.summary}</p>
-            <div className="mt-1.5 flex flex-wrap gap-x-2 gap-y-1 text-sm">
-              {p.refs.map((r) => <RefButton key={r} refStr={r} />)}
-            </div>
-          </div>
-        );
-      })}
+      {inside.map((p, i) => <PerspectiveCard key={i} p={p} mine={mine.includes(p)} />)}
+      {groups.map(({ g, list }) => (
+        <div key={g} className="space-y-2 pt-1">
+          <p className="text-xs font-bold uppercase tracking-wide text-muted">{OUTSIDE_HEADING[g]}</p>
+          {list.map((p, i) => <PerspectiveCard key={i} p={p} />)}
+        </div>
+      ))}
     </div>
+  );
+}
+
+/**
+ * How traditions read a disputed question, following the comparisons setting:
+ * hidden behind a one-line reveal, the learner's tradition first, or every view.
+ */
+export function Perspectives({ items }: { items: Perspective[] }) {
+  const mode = useStudy((s) => s.settings.comparisonMode);
+  const tradition = useStudy((s) => s.settings.tradition);
+  const [revealed, setRevealed] = useState(false);
+
+  if (mode === 'hide' && !revealed) {
+    return (
+      <button onClick={() => setRevealed(true)} className="text-left text-sm text-muted">
+        Christians differ here. <span className="font-semibold text-accent">Show views</span>
+      </button>
+    );
+  }
+  if (mode === 'mine' && tradition && !revealed) {
+    const idx = viewsFor(items, tradition);
+    if (idx.length) {
+      const mine = idx.map((i) => items[i]);
+      const rest = items.filter((_, i) => !idx.includes(i));
+      return (
+        <div className="space-y-2">
+          {mine.map((p, i) => <PerspectiveCard key={i} p={p} mine />)}
+          {rest.length > 0 && (
+            <details className="group">
+              <summary className="cursor-pointer list-none text-sm font-semibold text-accent">
+                <span className="inline-block transition group-open:rotate-90">›</span> See how others read this ({rest.length})
+              </summary>
+              <div className="mt-2"><GroupedViews items={rest} /></div>
+            </details>
+          )}
+        </div>
+      );
+    }
+    return (
+      <div className="space-y-2">
+        <p className="text-xs text-muted">{traditionName(tradition)} isn’t listed separately here.</p>
+        <GroupedViews items={items} />
+      </div>
+    );
+  }
+  return <GroupedViews items={items} />;
+}
+
+/** Collapsible "how traditions differ" block: one row per question, tap to compare. */
+export function Comparisons({ items, title = 'How traditions differ', note }: { items: (Comparison & { citedBy?: string[]; challenge?: string })[]; title?: string; note?: string }) {
+  const mode = useStudy((s) => s.settings.comparisonMode);
+  if (mode === 'hide' || !items.length) return null;
+  return (
+    <section className="mt-6">
+      <h2 className="mb-2 text-xs font-bold uppercase tracking-[0.14em] text-muted">{title}</h2>
+      {note && <p className="mb-2 text-sm text-muted">{note}</p>}
+      <div className="space-y-2">
+        {items.map((c, i) => (
+          <details key={i} className="group rounded-2xl border border-interp/30 bg-interp-soft/50">
+            <summary className="flex cursor-pointer list-none items-start gap-2 p-3">
+              <span className="flex-1">
+                <span className="block font-semibold leading-snug">{c.issue}</span>
+                <span className="mt-0.5 block text-xs text-muted">
+                  {c.citedBy?.length ? `Cited by: ${c.citedBy.join('; ')}` : `${c.perspectives.length} views compared`}
+                </span>
+              </span>
+              <span className="mt-0.5 text-interp transition group-open:rotate-90">›</span>
+            </summary>
+            <div className="space-y-2 px-3 pb-3">
+              {c.challenge && <p className="rounded-lg bg-surface p-2 text-sm"><b>Why this passage matters here:</b> {c.challenge}</p>}
+              <Perspectives items={c.perspectives} />
+              <Link to={c.link} className="inline-block text-sm font-semibold text-accent">{c.linkLabel} →</Link>
+            </div>
+          </details>
+        ))}
+      </div>
+    </section>
   );
 }

@@ -1,0 +1,36 @@
+{
+ "tagsSource": "KJV with Strong's numbers (Bible SuperSearch export), public domain",
+ "lexiconSources": [
+  "Strong's Greek and Hebrew dictionaries (1890), JSON by Open Scriptures, CC BY-SA",
+  "STEPBible brief lexicons TBESG/TBESH, Tyndale House Cambridge, CC BY 4.0 (Greek from Abbott-Smith; Hebrew based on BDB)"
+ ],
+ "csvSha256": "81fcb23c2320645335b2584553b4b0b581648365dbf8a147d05a54485cea4a46",
+ "tagsSha256": "83d70bb669de7595a2d9739c559e84717f79506c6fb5ee03bc0a289e74eee1c6",
+ "lexiconSha256": "af4b5734b1507f4070931c2e109b24ebb9e84f94bdfcb05905a95f3e1c955be2",
+ "verses": 31102,
+ "words": 789629,
+ "tagged_words": 782283,
+ "csv_tagged_words": 783495,
+ "transferred": 0,
+ "dropped_tags": 577,
+ "coverage": 0.99845,
+ "lexiconEntries": 14197,
+ "hebrewEntries": 8674,
+ "greekEntries": 5523,
+ "distinctNumbersUsed": 14177,
+ "numbersMissingFromLexicon": [],
+ "droppedExamples": [
+  "Psalms 3:1: A Psalm of David when he fled from Absalom his son",
+  "Psalms 4:1: To the chief Musician on Neginoth A Psalm of David",
+  "Psalms 5:1: To the chief Musician upon Nehiloth A Psalm of David",
+  "Psalms 6:1: To the chief Musician on Neginoth upon Sheminith A Psalm of David",
+  "Psalms 7:1: Shiggaion of David which he sang unto the LORD concerning the words of Cush the ",
+  "Psalms 8:1: To the chief Musician upon Gittith A Psalm of David",
+  "Psalms 9:1: To the chief Musician upon Muthlabben A Psalm of David",
+  "Psalms 11:1: To the chief Musician A Psalm of David",
+  "Psalms 12:1: To the chief Musician upon Sheminith A Psalm of David",
+  "Psalms 13:1: To the chief Musician A Psalm of David",
+  "Psalms 14:1: To the chief Musician A Psalm of David",
+  "Psalms 15:1: A Psalm of David"
+ ]
+}

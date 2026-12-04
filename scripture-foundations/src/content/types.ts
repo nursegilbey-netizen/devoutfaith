@@ -7,7 +7,9 @@ export type RelType =
   | 'fulfillment'
   | 'support'
   | 'tension'
-  | 'alternate';
+  | 'alternate'
+  | 'teaching'
+  | 'typology';
 
 export const REL_LABELS: Record<RelType, string> = {
   quotation: 'Quotation',
@@ -17,10 +19,10 @@ export const REL_LABELS: Record<RelType, string> = {
   fulfillment: 'Fulfillment claim',
   support: 'Theological support',
   tension: 'Apparent tension',
-  alternate: 'Alternate interpretation',
+  alternate: 'Interpretive comparison',
+  teaching: 'Parallel teaching',
+  typology: 'Typology',
 };
-
-export type ReviewStatus = 'draft' | 'reviewed';
 
 export interface CrossRef {
   ref: string;
@@ -32,7 +34,6 @@ export interface CrossRef {
   tradition?: string;
   /** Marked true when listed under "Interpretive comparison / caution". */
   challenge?: boolean;
-  status?: ReviewStatus;
 }
 
 export interface Topic {
@@ -64,10 +65,10 @@ export type Question =
 
 export interface Perspective {
   tradition: string;
-  /** Lens id used to highlight this view when the user picks a study lens. */
-  lens?: LensId;
   summary: string;
   refs: string[];
+  /** Views outside historic Christian orthodoxy are listed under their own heading. */
+  outside?: 'non-nicene' | 'jewish';
 }
 
 export interface AuthoredLesson {
@@ -93,32 +94,27 @@ export interface AuthoredLesson {
     sequence: CrossRef[];
     match?: { prompt: string; pairs: { ref: string; argument: string }[] };
   };
-  synthesis: { prompt: string; sample: string; perspectives: Perspective[] };
+  synthesis: { prompt: string; sample: string; issue: string; perspectives: Perspective[] };
   apply: { scenario: string; prompt: string; textual: string[]; interpretive: string[] };
   interpretiveNote: string;
 }
 
-export type LensId = 'broad' | 'adventist' | 'evangelical' | 'reformed' | 'catholic' | 'orthodox';
-
-export const LENSES: { id: LensId; label: string; description: string }[] = [
-  { id: 'broad', label: 'Broad Christian', description: 'No tradition highlighted. All views presented side by side.' },
-  { id: 'adventist', label: 'Seventh-day Adventist', description: 'Highlights Adventist readings where they are labeled.' },
-  { id: 'evangelical', label: 'Evangelical Protestant', description: 'Highlights broadly evangelical readings.' },
-  { id: 'reformed', label: 'Reformed', description: 'Highlights Reformed / Calvinist readings.' },
-  { id: 'catholic', label: 'Roman Catholic', description: 'Highlights Catholic readings.' },
-  { id: 'orthodox', label: 'Eastern Orthodox', description: 'Highlights Orthodox readings.' },
-];
-
-export type Certainty = 'explicit' | 'inferred' | 'disputed';
+/** How directly a claim rests on the text. */
+export type Basis = 'explicit' | 'synthesis' | 'interpretation';
+/** How widely Christians hold a claim. */
+export type Agreement = 'foundational' | 'broad' | 'denominational' | 'non-nicene';
 
 export interface Doctrine {
   id: string;
   topicId: string;
   title: string;
   question: string;
+  /** Basis: explicit. What the cited text says. */
   explicit: { ref: string; statement: string }[];
-  inferred: { statement: string; refs: string[] }[];
-  disputed: { issue: string; perspectives: Perspective[] }[];
+  /** Basis: synthesis. Conclusions drawn from several texts, each labeled by how widely Christians hold it. */
+  synthesis: { statement: string; refs: string[]; agreement: Agreement }[];
+  /** Basis: interpretation. Questions on which Christian traditions differ. */
+  disputed: { issue: string; perspectives: Perspective[]; /** Defaults to denominational. */ agreement?: Agreement }[];
   challenges: { ref: string; why: string }[];
   synthesisPrompt: string;
 }

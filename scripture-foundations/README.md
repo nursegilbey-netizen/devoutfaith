@@ -27,7 +27,7 @@ A mobile-first Bible learning app built from the *Scripture Foundations* design 
 * **Scripture text is never typed or generated.** It comes only from `public/data/kjv.json`, which `scripts/import-kjv.mjs` produces.
 * Any KJV wording quoted in editorial prose is wrapped in `«…»`. A test checks every quoted phrase against the imported text.
 * Every reference in the curriculum is checked against the verified verse counts.
-* Every cross-reference has a typed relationship. Editorial notes are marked **Draft** until a human reviews them.
+* Every cross-reference has a typed relationship, and every doctrinal claim is labeled by its biblical basis and by how widely Christians hold it.
 
 ## Run it
 
@@ -95,4 +95,4 @@ src/screens/               Dashboard, Library, Lesson, Passage, Review, Doctrine
 android/                   Capacitor Android project
 ```
 
-**Editorial note:** Explanations, cross-reference notes and doctrinal summaries are drafts. Have them reviewed theologically before you publish.
+**Editorial note:** All explanations, cross-reference notes and doctrinal summaries follow [EDITORIAL-STANDARDS.md](EDITORIAL-STANDARDS.md). New content goes through the same review before release. Planned features are in [ROADMAP.md](ROADMAP.md).

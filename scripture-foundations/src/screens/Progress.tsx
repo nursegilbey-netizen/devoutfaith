@@ -28,11 +28,10 @@ export default function Progress() {
       <Header title="Progress" subtitle="Each competency is tracked independently" />
       <Page>
         <Card className="grid gap-3">
-          <Meter label="Text recall — exact wording" value={m.text} />
-          <Meter label="Reference recall — book, chapter, verses" value={m.ref} color="var(--gold)" />
-          <Meter label="Context comprehension" value={m.comprehension} color="var(--ok)" />
-          <Meter label="Cross-reference reasoning" value={m.crossRef} color="var(--interp)" />
-          <p className="text-xs text-muted">You can master one dimension without the others — that’s by design.</p>
+          <Meter label="Wording — saying the passage word for word" value={m.text} />
+          <Meter label="References — book, chapter and verse" value={m.ref} color="var(--gold)" />
+          <Meter label="Understanding — lesson questions" value={m.comprehension} color="var(--ok)" />
+          <Meter label="Connections — linking passages" value={m.crossRef} color="var(--interp)" />
         </Card>
 
         <div className="mt-3 grid grid-cols-3 gap-2 text-center">

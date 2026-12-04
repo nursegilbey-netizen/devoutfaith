@@ -73,3 +73,35 @@ jobs:
         with:
           name: scripture-foundations-release-aab
           path: scripture-foundations/android/app/build/outputs/bundle/release/app-release.aab
+
+  # Publishes the website to Hostinger on every push to main, independently of the Android build.
+  # Repository secrets: FTP_SERVER, FTP_USERNAME, FTP_PASSWORD.
+  # Optional repository variables: FTP_DIR (default scripture/, relative to the FTP login folder, which is public_html), FTP_PROTOCOL (default ftps).
+  deploy-web:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: deploy-web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: scripture-foundations/package-lock.json
+
+      - name: Install, test and build website
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Deploy to devoutfaith.com/scripture
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ${{ vars.FTP_PROTOCOL || 'ftps' }}
+          local-dir: scripture-foundations/dist/
+          server-dir: ${{ vars.FTP_DIR || 'scripture/' }}

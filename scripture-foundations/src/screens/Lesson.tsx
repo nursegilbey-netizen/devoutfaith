@@ -10,7 +10,8 @@ import { CrossRefItem, PassageCard, VerseBlock } from '../components/Scripture';
 import { PhraseOrder, ProgressiveHide, ReadChunks, RefRecall, TypedRecall } from '../components/memorize';
 import { MatchExercise, MCQuestion, Perspectives, ShortQuestion } from '../components/assess';
 import { useStudy } from '../study/store';
-import { cardId, humanInterval, previewIntervals, newCard, Rating, suggestRating, type Grade } from '../study/scheduler';
+import { cardId, newCard, Rating, suggestRating, type Grade } from '../study/scheduler';
+import { RatingButtons } from '../components/RatingButtons';
 
 type StepId = 'overview' | 'read' | 'context' | 'memorize' | 'understand' | 'connect' | 'apply' | 'review';
 const STEP_LABEL: Record<StepId, string> = {
@@ -71,13 +72,9 @@ export default function Lesson() {
         </div>
       </Header>
       <Page key={cur}>
-        {authored && currentTranslation().id !== 'KJV' && ['context', 'understand', 'apply'].includes(cur) && (
-          <p className="mb-3 rounded-lg bg-gold/10 px-3 py-2 text-xs text-ink/80">Questions in this lesson quote KJV wording (marked <b className="text-gold">KJV</b>). Your passages show the {currentTranslation().abbreviation}.</p>
-        )}
         {cur === 'overview' && <Overview lesson={lesson} passages={passages} />}
         {cur === 'read' && (
           <div className="space-y-3">
-            <p className="text-sm text-muted">Read the whole passage slowly. Each verse is labeled; the text comes from the verified {currentTranslation().abbreviation} dataset.</p>
             {passages.map((p) => <PassageCard key={p.id} passage={p} />)}
           </div>
         )}
@@ -85,7 +82,6 @@ export default function Lesson() {
         {cur === 'memorize' && <MemorizeStep passages={passages} onTyped={recordTyped} onRef={recordRef} typed={typed} refs={refs} />}
         {cur === 'understand' && authored && (
           <div className="space-y-4">
-            <p className="text-sm text-muted">Each answer explains why, with the supporting passage. Missed questions return in your review queue even when your word recall is strong.</p>
             {authored.questions.map((q) =>
               q.kind === 'mc'
                 ? <MCQuestion key={q.id} q={q} onAnswer={(c) => answer(q.id, c)} />
@@ -139,10 +135,7 @@ function Overview({ lesson, passages }: { lesson: L; passages: Passage[] }) {
         <SectionTitle>Memorization passages</SectionTitle>
         <div className="flex flex-wrap gap-2">{passages.map((p) => <Badge key={p.id} tone="scripture">{formatPassage(p)}</Badge>)}</div>
       </div>
-      <p className="text-xs leading-relaxed text-muted">
-        <Badge tone="scripture">Scripture</Badge> text is imported from a verified {currentTranslation().abbreviation} dataset and never generated.{' '}
-        <Badge tone="interp">Interpretation</Badge> and notes are editorial and labeled. <Badge tone="draft">Draft</Badge> marks content awaiting human theological review.
-      </p>
+      <p className="text-xs text-muted">Scripture: {currentTranslation().name}</p>
     </div>
   );
 }
@@ -177,7 +170,6 @@ function ContextStep({ lesson, passages, onAnswer }: { lesson: L; passages: Pass
   }
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted">Study complete literary units, not isolated verses. Here is each passage with the verses around it — open the full chapter for more.</p>
       {passages.map((p) => (
         <Card key={p.id}>
           <p className="mb-1 font-serif font-semibold">{formatPassage(expandContext(p))}</p>
@@ -185,7 +177,7 @@ function ContextStep({ lesson, passages, onAnswer }: { lesson: L; passages: Pass
           <Link to={`/passage/${encodeURIComponent(p.id)}`} className="mt-2 inline-block text-sm font-semibold text-accent">Full chapter →</Link>
         </Card>
       ))}
-      {topic && <Callout title="Interpretive caution">{topic.caution}</Callout>}
+      {topic && <Callout title="Keep in mind">{topic.caution}</Callout>}
     </div>
   );
 }
@@ -274,13 +266,11 @@ function ConnectStep({ lessonKey, lesson, onMatch }: { lessonKey: string; lesson
     <div className="space-y-4">
       {authored ? (
         <>
-          <p className="text-sm text-muted">{authored.connect.intro}</p>
           <div className="space-y-2">{authored.connect.sequence.map((x) => <CrossRefItem key={x.ref} x={x} />)}</div>
           {authored.connect.match && <MatchExercise prompt={authored.connect.match.prompt} pairs={authored.connect.match.pairs} seed={lessonKey} onScore={onMatch} />}
         </>
       ) : (
         <>
-          <p className="text-sm text-muted">Each link states its relationship type. Connections are reasons to read further, not automatic proof of a doctrine.</p>
           {autoPairs.length >= 3 && <MatchExercise prompt="Match each passage to the theme it connects to." pairs={autoPairs} seed={lessonKey} onScore={onMatch} />}
         </>
       )}
@@ -292,8 +282,8 @@ function ConnectStep({ lessonKey, lesson, onMatch }: { lessonKey: string; lesson
       )}
       {topic && (
         <div>
-          <SectionTitle>Interpretive comparison / caution</SectionTitle>
-          <Callout title="Caution">{topic.caution}</Callout>
+          <SectionTitle>Keep in mind</SectionTitle>
+          <p className="rounded-xl bg-sunk p-3 text-sm leading-relaxed">{topic.caution}</p>
           <div className="mt-2 space-y-2">{challenges.map((x) => <CrossRefItem key={x.ref} x={x} />)}</div>
         </div>
       )}
@@ -328,7 +318,6 @@ function ApplyStep({ lessonKey, lesson }: { lessonKey: string; lesson: L }) {
                 <Callout title="Interpretation — where judgment is involved">
                   <ul className="list-disc space-y-1 pl-4">{authored.apply.interpretive.map((t) => <li key={t}><Prose text={t} /></li>)}</ul>
                 </Callout>
-                <p className="text-xs text-muted">Personal application is not graded.</p>
               </div>
             )}
           </Card>
@@ -338,7 +327,7 @@ function ApplyStep({ lessonKey, lesson }: { lessonKey: string; lesson: L }) {
             <textarea value={synth} onChange={(e) => setSynth(e.target.value)} onBlur={() => st.saveReflection(`${lessonKey}:synthesis`, synth)} rows={4}
               className="mt-3 w-full rounded-xl border border-line bg-paper p-3 text-[0.95rem] outline-none focus:border-accent" placeholder="Explain how the passages relate…" />
             {!showSynth ? (
-              <Button variant="secondary" className="mt-2 w-full" disabled={synth.trim().length < 10} onClick={() => setShowSynth(true)}>Compare & see perspectives</Button>
+              <Button variant="secondary" className="mt-2 w-full" disabled={synth.trim().length < 10} onClick={() => setShowSynth(true)}>{st.settings.comparisonMode !== 'hide' ? 'Compare & see how traditions differ' : 'Compare with sample'}</Button>
             ) : (
               <div className="mt-3 space-y-3">
                 <div className="rounded-xl bg-sunk p-3 text-sm"><p className="mb-1 text-xs font-bold uppercase tracking-wide text-muted">Sample reasoning</p><Prose text={authored.synthesis.sample} /></div>
@@ -346,7 +335,6 @@ function ApplyStep({ lessonKey, lesson }: { lessonKey: string; lesson: L }) {
               </div>
             )}
           </Card>
-          <Callout title="Interpretive note"><Prose text={authored.interpretiveNote} /></Callout>
         </>
       ) : topic && (
         <>
@@ -355,10 +343,9 @@ function ApplyStep({ lessonKey, lesson }: { lessonKey: string; lesson: L }) {
             <p className="mt-2 font-serif text-lg leading-snug">{topic.exercise}</p>
             <textarea value={text} onChange={(e) => setText(e.target.value)} onBlur={() => st.saveReflection(`${lessonKey}:apply`, text)} rows={5}
               className="mt-3 w-full rounded-xl border border-line bg-paper p-3 text-[0.95rem] outline-none focus:border-accent" placeholder="Write your response, citing passages…" />
-            <p className="mt-2 text-xs text-muted">Saved on this device. Cite references so you can distinguish what the text says from your interpretation.</p>
           </Card>
-          <Callout title="Keep in mind">{topic.caution}</Callout>
-          {topic.doctrineId && <Link to={`/doctrine/${topic.doctrineId}`}><Card className="mt-2"><p className="font-semibold">Open in Doctrine Explorer →</p><p className="text-sm text-muted">Explicit texts, inferred synthesis, disputed readings, and challenge passages.</p></Card></Link>}
+          <p className="rounded-xl bg-sunk p-3 text-sm leading-relaxed">{topic.caution}</p>
+          {topic.doctrineId && <Link to={`/doctrine/${topic.doctrineId}`}><Card className="mt-2"><p className="font-semibold">Open in Doctrine Explorer →</p><p className="text-sm text-muted">What the texts state, what is drawn from them, where traditions differ, and challenge passages.</p></Card></Link>}
         </>
       )}
     </div>
@@ -371,8 +358,8 @@ function ReviewStep({ lessonKey, passages, typed, refs, answers, matchScore, onF
   const st = useStudy();
   const [ratings, setRatings] = useState<Record<string, Grade>>({});
   const items = passages.flatMap((p) => [
-    { id: cardId('text', p.id), label: `${formatPassage(p)} — words`, score: typed[p.id] ?? st.textMastery[p.id] },
-    { id: cardId('ref', p.id), label: `${formatPassage(p)} — reference`, score: refs[p.id] ?? st.refMastery[p.id] },
+    { id: cardId('text', p.id), label: `${formatPassage(p)} — the words`, score: typed[p.id] ?? st.textMastery[p.id] },
+    { id: cardId('ref', p.id), label: `${formatPassage(p)} — where it is found`, score: refs[p.id] ?? st.refMastery[p.id] },
   ]);
   const qids = Object.keys(answers);
   const correct = qids.filter((q) => answers[q]).length;
@@ -388,31 +375,22 @@ function ReviewStep({ lessonKey, passages, typed, refs, answers, matchScore, onF
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-2">
-        <Stat label="Text recall" value={avg(passages.map((p) => typed[p.id]))} />
-        <Stat label="Reference recall" value={avg(passages.map((p) => refs[p.id]))} />
+        <Stat label="Wording" value={avg(passages.map((p) => typed[p.id]))} />
+        <Stat label="References" value={avg(passages.map((p) => refs[p.id]))} />
         <Stat label="Understanding" value={qids.length ? correct / qids.length : undefined} />
-        <Stat label="Cross-reference" value={matchScore ?? undefined} />
+        <Stat label="Connections" value={matchScore ?? undefined} />
       </div>
-      <p className="text-sm text-muted">Rate how well you know each item. The suggestion comes from your scores; choose what feels true. Recall and understanding are scheduled separately.</p>
+      <p className="font-semibold">How well do you know it?</p>
       {items.map((i) => {
         const card = st.cards[i.id] ?? newCard();
-        const prev = previewIntervals(card);
         const suggested = i.score !== undefined ? suggestRating(i.score) : undefined;
-        const chosen = ratings[i.id] ?? suggested;
         return (
           <Card key={i.id}>
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="font-semibold">{i.label}</span>
-              <span className="text-xs text-muted">{i.score !== undefined ? pct(i.score) : 'not practiced'}</span>
+              {i.score !== undefined && <span className="text-xs text-muted">{pct(i.score)}</span>}
             </div>
-            <div className="grid grid-cols-4 gap-1.5">
-              {([Rating.Again, Rating.Hard, Rating.Good, Rating.Easy] as Grade[]).map((r) => (
-                <button key={r} onClick={() => setRatings({ ...ratings, [i.id]: r })} aria-pressed={chosen === r}
-                  className={cx('rounded-lg border py-1.5 text-xs font-semibold', chosen === r ? 'border-accent bg-accent text-surface dark:text-paper' : 'border-line bg-paper')}>
-                  {['', 'Again', 'Hard', 'Good', 'Easy'][r]}<br /><span className="font-normal opacity-80">{humanInterval(prev[r])}</span>
-                </button>
-              ))}
-            </div>
+            <RatingButtons card={card} suggested={suggested} chosen={ratings[i.id]} onPick={(r) => setRatings({ ...ratings, [i.id]: r })} compact />
           </Card>
         );
       })}

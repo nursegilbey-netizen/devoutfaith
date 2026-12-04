@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { translationNotesFor } from '../content/translationNotes';
 import { currentTranslation, OMITTED_NOTE, passageVerses } from '../bible/bible';
 import { formatPassage, parseReference, type Passage } from '../bible/reference';
 import { useStudy } from '../study/store';
@@ -39,11 +40,13 @@ export function PassageCard({ ref_, passage, children, onOpen }: { ref_?: string
         <Badge tone="scripture" title={currentTranslation().name}>{currentTranslation().abbreviation}</Badge>
       </div>
       <VerseBlock passage={p} />
+      <TranslationNotes passage={p} />
       {children}
       {onOpen !== false && (
-        <button onClick={() => nav(`/passage/${encodeURIComponent(p.id)}`)} className="mt-2 text-sm font-semibold text-accent">
-          Open in chapter context →
-        </button>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+          <button onClick={() => nav(`/passage/${encodeURIComponent(p.id)}`)} className="text-sm font-semibold text-accent">Chapter context →</button>
+          <button onClick={() => nav(`/passage/${encodeURIComponent(p.id)}?study=1`)} className="text-sm font-semibold text-accent">Word study →</button>
+        </div>
       )}
     </div>
   );
@@ -62,6 +65,7 @@ export function RefButton({ refStr, passage, className }: { refStr?: string; pas
 export const REL_TONE: Record<RelType, string> = {
   quotation: '#8a2c20', parallel: '#2f6b5a', allusion: '#6b4a8a', background: '#6d6556',
   fulfillment: '#a8741a', support: '#3d5f8f', tension: '#b0442f', alternate: '#4b5b8a',
+  teaching: '#2f6b5a', typology: '#7a5a1e',
 };
 
 export function RelBadge({ type }: { type: RelType }) {
@@ -87,14 +91,35 @@ export function CrossRefItem({ x, defaultOpen, direction }: { x: CrossRef; defau
         <RelBadge type={x.type} />
         {x.challenge && <Badge tone="bad">Challenge text</Badge>}
         {x.tradition && <Badge tone="interp">{x.tradition}</Badge>}
-        {direction === 'in' && <Badge>Linked from</Badge>}
-        {x.status !== 'reviewed' && <Badge tone="draft" title="Editorial link awaiting human review">Draft</Badge>}
       </div>
       {x.note && <p className="mt-2 text-sm leading-relaxed text-ink/85">{x.note}</p>}
       <button onClick={() => setOpen(!open)} aria-expanded={open} className="mt-2 text-sm font-semibold text-accent">
         {open ? 'Hide verses' : 'Show verses'}
       </button>
       {open && <VerseBlock passage={p} compact className="mt-2 border-t border-line pt-2" />}
+    </div>
+  );
+}
+
+/** Collapsible translation note(s) for any passage they touch, in every translation. */
+export function TranslationNotes({ passage }: { passage: Passage }) {
+  const notes = translationNotesFor(passage);
+  if (!notes.length) return null;
+  return (
+    <div className="mt-3 space-y-2">
+      {notes.map((n) => (
+        <details key={n.id} className="group rounded-xl border border-gold/40 bg-gold/5">
+          <summary className="flex cursor-pointer list-none items-center gap-2 p-3 text-sm">
+            <span className="rounded-md bg-gold/15 px-1.5 py-0.5 text-[0.68rem] font-semibold uppercase tracking-wide text-gold">Translation note</span>
+            <span className="flex-1 font-semibold">{n.title}</span>
+            <span className="text-gold transition group-open:rotate-90">›</span>
+          </summary>
+          <div className="space-y-2 px-3 pb-3 text-sm leading-relaxed">
+            {n.points.map((pt) => <p key={pt.label}><b>{pt.label}.</b> {pt.text}</p>)}
+            {n.related && <Link to={`/topic/${n.related.topicId}`} className="inline-block font-semibold text-accent">Topic {n.related.topicId}: {n.related.label} →</Link>}
+          </div>
+        </details>
+      ))}
     </div>
   );
 }

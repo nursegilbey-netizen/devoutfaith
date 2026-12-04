@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 import { TRANSLATIONS, currentTranslation } from '../bible/bible';
-import { LENSES } from '../content/types';
 import { useStudy, type Theme } from '../study/store';
 import { Badge, Button, Card, Chip, Header, Page, SectionTitle } from '../components/ui';
 import { VerseBlock } from '../components/Scripture';
@@ -8,6 +7,14 @@ import { parseReference } from '../bible/reference';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import { TRADITIONS, type TraditionId } from '../content/traditions';
+import type { ComparisonMode } from '../study/store';
+
+const MODES: { id: ComparisonMode; label: string; desc: string }[] = [
+  { id: 'all', label: 'All traditions', desc: 'Show every view side by side.' },
+  { id: 'mine', label: 'My tradition first', desc: 'Open your tradition’s view first; other views are one tap away.' },
+  { id: 'hide', label: 'Hide differences', desc: 'Keep to the texts and shared teaching; disputed questions show a single line you can open.' },
+];
 
 export default function Settings() {
   const st = useStudy();
@@ -60,20 +67,30 @@ export default function Settings() {
               </label>
             ))}
           </div>
-          <p className="mt-2 text-xs text-muted">Memorization, typed recall and reviews use the translation you choose. Your review history is shared, so if you switch, expect to relearn the new wording. Lesson questions quote KJV phrases (marked <b className="text-gold">KJV</b>). The BSB leaves out {(TRANSLATIONS.BSB.manifest as { omittedVerses: string[] }).omittedVerses.length} verses that are missing from the earliest manuscripts (for example Acts 8:37); these are marked where they occur.</p>
+          <p className="mt-2 text-xs text-muted">Memorization and reviews use the translation you choose.</p>
         </Card>
 
-        <SectionTitle>Study lens</SectionTitle>
-        <Card>
-          <p className="mb-2 text-sm text-muted">A lens highlights one tradition’s reading first. It never changes the Scripture text and never hides other views.</p>
-          <div className="space-y-1">
-            {LENSES.map((l) => (
-              <label key={l.id} className="flex cursor-pointer items-start gap-3 rounded-lg p-2 hover:bg-sunk">
-                <input type="radio" name="lens" className="mt-1 h-4 w-4 accent-[var(--accent)]" checked={s.lens === l.id} onChange={() => st.updateSettings({ lens: l.id })} />
-                <span><span className="font-semibold">{l.label}</span><br /><span className="text-sm text-muted">{l.description}</span></span>
-              </label>
-            ))}
-          </div>
+        <SectionTitle>How traditions differ</SectionTitle>
+        <Card className="space-y-3">
+          <p className="text-sm text-muted">Where Christians read a passage or doctrine differently, choose how much to see. What the texts state and the foundational teachings are always shown.</p>
+          {MODES.map((m) => (
+            <label key={m.id} className="flex cursor-pointer items-start gap-3">
+              <input type="radio" name="comparisonMode" className="mt-1 h-4 w-4 accent-[var(--accent)]" checked={s.comparisonMode === m.id}
+                onChange={() => st.updateSettings({ comparisonMode: m.id })} />
+              <span className="flex-1"><span className="font-semibold">{m.label}</span><br /><span className="text-sm text-muted">{m.desc}</span></span>
+            </label>
+          ))}
+          {s.comparisonMode === 'mine' && (
+            <div>
+              <label htmlFor="tradition" className="mb-1 block text-sm font-semibold">My tradition</label>
+              <select id="tradition" value={s.tradition ?? ''} onChange={(e) => st.updateSettings({ tradition: (e.target.value || undefined) as TraditionId | undefined })}
+                className="min-h-11 w-full rounded-xl border border-line bg-paper px-2 text-sm">
+                <option value="">Choose…</option>
+                {TRADITIONS.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+              {!s.tradition && <p className="mt-1 text-xs text-muted">Until you choose, every view is shown.</p>}
+            </div>
+          )}
         </Card>
 
         <SectionTitle>Daily goals</SectionTitle>
@@ -129,7 +146,10 @@ export default function Settings() {
           <p className="break-all">Checksum: {manifest.outputSha256}</p>
           {manifest.crossCheck && <p>Cross-checked word-by-word against an independent dataset ({manifest.crossCheck.differing} verses differ: {manifest.id === 'kjv' ? '1769 spellings or name hyphenation' : 'wording revisions in the newer official edition and verse-boundary placement in list passages'}).</p>}
           </>); })()}
-          <p className="pt-2">Explanatory notes, cross-reference explanations, and doctrinal summaries are editorial drafts awaiting human theological review. Scripture text is never generated.</p>
+          <p className="pt-2"><b className="text-ink">Word study</b></p>
+          <p>Strong’s numbers: King James Version with Strong’s numbers (Bible SuperSearch), public domain.</p>
+          <p>Meanings: STEPBible brief lexicons (Greek from Abbott-Smith, Hebrew based on Brown-Driver-Briggs), Tyndale House Cambridge, CC BY 4.0.</p>
+          <p>Strong’s dictionary: Strong’s Hebrew and Greek dictionaries (1890), Open Scriptures edition, CC BY-SA.</p>
         </Card>
       </Page>
     </>

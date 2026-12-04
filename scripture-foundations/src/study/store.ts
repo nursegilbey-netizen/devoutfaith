@@ -1,14 +1,18 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { LensId } from '../content/types';
 import type { TranslationId } from '../bible/bible';
+import type { TraditionId } from '../content/traditions';
 import { newCard, rateCard, cardKind, type Grade, type StoredCard, Rating } from './scheduler';
 
 export type Theme = 'system' | 'light' | 'dark';
+export type ComparisonMode = 'hide' | 'mine' | 'all';
 
 export interface Settings {
   translation: TranslationId;
-  lens: LensId;
+  /** How differences between Christian traditions are shown: hidden, your tradition first, or every view. */
+  comparisonMode: ComparisonMode;
+  /** The learner's tradition, used when comparisonMode is 'mine'. */
+  tradition?: TraditionId;
   dailyReviewCap: number;
   dailyLessonGoal: number;
   fontScale: number; // 0.9 – 1.5
@@ -74,13 +78,20 @@ export const todayKey = (d = new Date()) => {
 
 const DEFAULT_SETTINGS: Settings = {
   translation: 'KJV',
-  lens: 'broad',
+  comparisonMode: 'all',
   dailyReviewCap: 30,
   dailyLessonGoal: 1,
   fontScale: 1,
   theme: 'light',
   showVerseNumbers: true,
 };
+
+/** Fills in new settings and converts the old on/off comparisons switch. */
+export function migrateSettings(old?: Partial<Settings> & { showComparisons?: boolean }): Settings {
+  const { showComparisons, ...rest } = old ?? {};
+  const mode = rest.comparisonMode ?? (showComparisons === false ? 'hide' : 'all');
+  return { ...DEFAULT_SETTINGS, ...rest, comparisonMode: mode };
+}
 
 const initial = () => ({
   settings: { ...DEFAULT_SETTINGS },
@@ -146,10 +157,21 @@ export const useStudy = create<StudyState>()(
       },
       saveReflection: (key, text) => set({ reflections: { ...get().reflections, [key]: text } }),
       markActive: () => set({ activityDays: addDay(get().activityDays) }),
-      importData: (data) => set({ ...initial(), ...data, settings: { ...DEFAULT_SETTINGS, ...(data.settings ?? {}) } }),
+      importData: (data) => set({ ...initial(), ...data, settings: migrateSettings(data.settings) }),
       reset: () => set(initial()),
     }),
-    { name: 'scripture-foundations', version: 1 },
+    {
+      name: 'scripture-foundations',
+      version: 2,
+      migrate: (persisted) => {
+        const p = (persisted ?? {}) as Partial<StudyState>;
+        return { ...p, settings: migrateSettings(p.settings) } as StudyState;
+      },
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<StudyState>;
+        return { ...current, ...p, settings: migrateSettings(p.settings) };
+      },
+    },
   ),
 );
 
@@ -189,4 +211,4 @@ export function masterySummary(s: Pick<StudyState, 'textMastery' | 'refMastery' 
 }
 
 export const isSuccess = (r: Grade) => r !== Rating.Again;
-export const kindLabel = (id: string) => ({ text: 'Text recall', ref: 'Reference recall', q: 'Understanding' })[cardKind(id)];
+export const kindLabel = (id: string) => ({ text: 'Wording', ref: 'Reference', q: 'Understanding' })[cardKind(id)];

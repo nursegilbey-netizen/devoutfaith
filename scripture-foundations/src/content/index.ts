@@ -83,3 +83,45 @@ export function topicsForPassage(p: Passage): Topic[] {
     (t) => t.memorize.some((r) => overlaps(parseReference(r), p)) || t.crossRefs.some((x) => overlaps(parseReference(x.ref), p)),
   );
 }
+
+import { DOCTRINES } from './doctrines';
+import type { Perspective } from './types';
+
+export interface Comparison {
+  issue: string;
+  perspectives: Perspective[];
+  /** Where to go to study it fully. */
+  link: string;
+  linkLabel: string;
+}
+
+/** Every place traditions differ that belongs to this topic (its doctrine and its full lesson). */
+export function comparisonsForTopic(t: Topic): Comparison[] {
+  const out: Comparison[] = [];
+  const d = t.doctrineId ? DOCTRINES.find((x) => x.id === t.doctrineId) : undefined;
+  d?.disputed.forEach((x) => out.push({ issue: x.issue, perspectives: x.perspectives, link: `/doctrine/${d.id}`, linkLabel: 'Open in Doctrine Explorer' }));
+  const l = t.lessonId ? lessonById(t.lessonId) : undefined;
+  if (l && !out.some((c) => c.issue === l.synthesis.issue))
+    out.push({ issue: l.synthesis.issue, perspectives: l.synthesis.perspectives, link: `/lesson/${l.id}`, linkLabel: 'Study the full lesson' });
+  return out;
+}
+
+/** Comparisons in which this passage is cited by at least one tradition, or flagged as a challenge text. */
+export function comparisonsForPassage(p: Passage): (Comparison & { citedBy: string[]; challenge?: string })[] {
+  const out: (Comparison & { citedBy: string[]; challenge?: string })[] = [];
+  const hits = (refs: string[]) => refs.some((r) => overlaps(parseReference(r), p));
+  for (const d of DOCTRINES) {
+    const challenge = d.challenges.find((c) => overlaps(parseReference(c.ref), p))?.why;
+    for (const x of d.disputed) {
+      const citedBy = x.perspectives.filter((q) => hits(q.refs)).map((q) => q.tradition);
+      if (citedBy.length || challenge)
+        out.push({ issue: x.issue, perspectives: x.perspectives, link: `/doctrine/${d.id}`, linkLabel: d.title, citedBy, challenge });
+    }
+  }
+  for (const l of LESSONS) {
+    const citedBy = l.synthesis.perspectives.filter((q) => hits(q.refs)).map((q) => q.tradition);
+    if (citedBy.length && !out.some((c) => c.issue === l.synthesis.issue))
+      out.push({ issue: l.synthesis.issue, perspectives: l.synthesis.perspectives, link: `/lesson/${l.id}`, linkLabel: l.title, citedBy });
+  }
+  return out;
+}

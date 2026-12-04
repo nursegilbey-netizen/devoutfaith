@@ -37,7 +37,7 @@ function allRefs(): { ref: string; where: string }[] {
   }
   for (const d of DOCTRINES) {
     d.explicit.forEach((e) => out.push({ ref: e.ref, where: `${d.id} explicit` }));
-    d.inferred.forEach((e) => e.refs.forEach((r) => out.push({ ref: r, where: `${d.id} inferred` })));
+    d.synthesis.forEach((e) => e.refs.forEach((r) => out.push({ ref: r, where: `${d.id} synthesis` })));
     d.disputed.forEach((x) => x.perspectives.forEach((p) => p.refs.forEach((r) => out.push({ ref: r, where: `${d.id} disputed` }))));
     d.challenges.forEach((c) => out.push({ ref: c.ref, where: `${d.id} challenge` }));
   }
@@ -127,10 +127,11 @@ describe('Content integrity', () => {
     expect(missing).toEqual([]);
   });
 
-  it('every doctrine has explicit, inferred, disputed and challenge entries', () => {
+  it('every doctrine has explicit, synthesis, disputed and challenge entries', () => {
     for (const d of DOCTRINES) {
       expect(d.explicit.length).toBeGreaterThan(0);
-      expect(d.inferred.length).toBeGreaterThan(0);
+      expect(d.synthesis.length).toBeGreaterThan(0);
+      for (const x of d.synthesis) expect(['foundational', 'broad', 'denominational', 'non-nicene'], d.id).toContain(x.agreement);
       expect(d.disputed.length).toBeGreaterThan(0);
       expect(d.challenges.length, d.id).toBeGreaterThan(0);
     }
@@ -232,5 +233,78 @@ describe('Verified BSB dataset', () => {
     expect(chunks.every((c) => c.text.length > 0)).toBe(true);
     const t = passageText(parseReference('Ephesians 2:8–10'));
     expect(alignWords(t, t).accuracy).toBe(1);
+  });
+});
+
+import { TRANSLATION_NOTES, translationNotesFor } from './translationNotes';
+import { comparisonsForPassage, comparisonsForTopic } from './index';
+
+describe('Comparisons and translation notes', () => {
+  it('translation note references are valid and attach to John 3:16', () => {
+    for (const n of TRANSLATION_NOTES) for (const r of n.refs) expect(validatePassage(parseReference(r)), r).toEqual([]);
+    expect(translationNotesFor(parseReference('John 3:16')).map((n) => n.id)).toContain('monogenes');
+    expect(translationNotesFor(parseReference('John 1:1–14')).length).toBe(1);
+    expect(translationNotesFor(parseReference('Romans 6:23')).length).toBe(0);
+  });
+  it('every doctrine topic shows a comparison; disputed passages show where traditions differ', () => {
+    for (const t of TOPICS.filter((x) => x.doctrineId)) expect(comparisonsForTopic(t).length, t.id).toBeGreaterThan(0);
+    const col = comparisonsForPassage(parseReference('Colossians 2:16–17'));
+    expect(col.some((c) => c.issue.startsWith('Which sabbaths'))).toBe(true);
+    expect(comparisonsForPassage(parseReference('Psalm 23:1')).length).toBe(0);
+  });
+});
+
+import strongsManifest from '../bible/strongs-manifest.json';
+describe("Strong's numbers", () => {
+  const tagsRaw = readFileSync(resolve(__dirname, '../../public/data/kjv-strongs.json'));
+  const lexRaw = readFileSync(resolve(__dirname, '../../public/data/lexicon.json'));
+  const tags: { b: string[][][] } = JSON.parse(tagsRaw.toString());
+  const lex: Record<string, { w: string; md?: string[]; sd?: string; occ?: number }> = JSON.parse(lexRaw.toString());
+  it('every number used in the KJV has a modern meaning and a Strong\'s definition', () => {
+    const used = new Set(tags.b.flat(2).flatMap((enc) => (enc ? enc.split(';') : []).flatMap((p) => p.split(':')[1].split(',').filter((t) => t[0] !== 'm'))));
+    const gaps = [...used].filter((id) => !lex[id]?.md?.length || !lex[id]?.sd);
+    expect(gaps.length, gaps.slice(0, 10).join(' ')).toBeLessThan(25);
+  });
+  it('matches its manifest and covers at least 99.5% of tagged words', () => {
+    expect(createHash('sha256').update(tagsRaw).digest('hex')).toBe(strongsManifest.tagsSha256);
+    expect(strongsManifest.coverage).toBeGreaterThan(0.995);
+    expect(strongsManifest.numbersMissingFromLexicon).toEqual([]);
+  });
+  it('has the same shape as the verified KJV and every token index exists', () => {
+    tags.b.forEach((book, b) => book.forEach((ch, c) => ch.forEach((enc, v) => {
+      const n = bible.b[b][c][v].split(/\s+/).length;
+      for (const part of enc ? enc.split(';') : []) {
+        const [range] = part.split(':');
+        const [s, e = s] = range.split('-').map(Number);
+        expect(e, `${b}.${c + 1}.${v + 1}`).toBeLessThan(n);
+        expect(s).toBeLessThanOrEqual(e);
+      }
+    })));
+  });
+  it('tags John 3:16 "only begotten" as G3439 and Genesis 1:1 "In the beginning" as H7225', () => {
+    expect(tags.b[42][2][15]).toContain('10-11:G3439');
+    expect(tags.b[0][0][0].startsWith('0-2:H7225')).toBe(true);
+    expect(lex.G3439.w).toBe('μονογενής'.normalize('NFC'));
+    expect(lex.H7225.md?.length).toBeGreaterThan(0);
+    expect(lex.H7225.sd).toBeTruthy();
+    expect(lex.G3439.occ).toBe(9);
+  });
+});
+
+import { TRADITIONS, viewsFor } from './traditions';
+describe('My tradition', () => {
+  const all = [...DOCTRINES.flatMap((d) => d.disputed.map((x) => x.perspectives)), ...LESSONS.map((l) => l.synthesis.perspectives)];
+  it('finds the right view for each tradition', () => {
+    const godhead = DOCTRINES.find((d) => d.id === 'godhead')!.disputed[0].perspectives;
+    expect(viewsFor(godhead, 'adventist').map((i) => godhead[i].tradition)).toEqual(['Seventh-day Adventist']);
+    expect(viewsFor(godhead, 'catholic').map((i) => godhead[i].tradition)[0]).toMatch(/^Nicene/);
+    expect(viewsFor(godhead, 'pentecostal').every((i) => !godhead[i].outside)).toBe(true);
+    const sab = DOCTRINES.find((d) => d.id === 'sabbath')!.disputed[0].perspectives;
+    expect(viewsFor(sab, 'baptist').map((i) => sab[i].tradition)).toEqual(['Many Baptists and Evangelicals']);
+  });
+  it('the Adventist view is found in most comparisons', () => {
+    const found = all.filter((items) => viewsFor(items, 'adventist').length).length;
+    expect(found / all.length).toBeGreaterThan(0.6);
+    for (const t of TRADITIONS) expect(all.some((items) => viewsFor(items, t.id).length), t.id).toBe(true);
   });
 });
