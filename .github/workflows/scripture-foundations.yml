@@ -13,18 +13,20 @@ defaults:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # to publish the APK as a GitHub release
     env:
       KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: scripture-foundations/package-lock.json
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
@@ -38,7 +40,7 @@ jobs:
         run: npm run build
 
       - name: Upload website (extract into public_html/scripture)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: scripture-web
           path: scripture-foundations/dist/
@@ -50,10 +52,26 @@ jobs:
           npx cap sync android
           cd android && chmod +x gradlew && ./gradlew assembleDebug
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: scripture-foundations-debug-apk
           path: scripture-foundations/android/app/build/outputs/apk/debug/app-debug.apk
+
+      # Each push to main publishes the APK on the repository's Releases page, so it can be
+      # downloaded directly on a phone. Latest build, always:
+      # https://github.com/nursegilbey-netizen/devoutfaith/releases/latest/download/scripture-foundations.apk
+      - name: Publish APK as a GitHub release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(grep -m1 versionName android/app/build.gradle | sed 's/.*"\(.*\)".*/\1/')
+          TAG="app-v${VERSION}-build${{ github.run_number }}"
+          cp android/app/build/outputs/apk/debug/app-debug.apk scripture-foundations.apk
+          gh release create "$TAG" scripture-foundations.apk \
+            --target "${{ github.sha }}" --latest \
+            --title "Scripture Foundations ${VERSION} (build ${{ github.run_number }})" \
+            --notes "Android test build from commit ${{ github.sha }}. Download scripture-foundations.apk below and open it on your phone to install."
 
       # Optional signed bundle for Google Play. Add repository secrets:
       # ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
@@ -68,7 +86,7 @@ jobs:
             -Pandroid.injected.signing.key.alias='${{ secrets.ANDROID_KEY_ALIAS }}' \
             -Pandroid.injected.signing.key.password='${{ secrets.ANDROID_KEY_PASSWORD }}'
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ env.KEYSTORE != '' }}
         with:
           name: scripture-foundations-release-aab
@@ -82,9 +100,9 @@ jobs:
     runs-on: ubuntu-latest
     concurrency: deploy-web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -97,7 +115,7 @@ jobs:
           npm run build
 
       - name: Deploy to devoutfaith.com/scripture
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_USERNAME }}
