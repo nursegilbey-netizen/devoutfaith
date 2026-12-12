@@ -3,12 +3,19 @@ import { Link, useNavigate } from 'react-router-dom';
 import { translationNotesFor } from '../content/translationNotes';
 import { currentTranslation, OMITTED_NOTE, passageVerses } from '../bible/bible';
 import { formatPassage, parseReference, type Passage } from '../bible/reference';
+import { BOOKS } from '../bible/books';
 import { useStudy } from '../study/store';
+import { isSelected, useSelection } from '../study/selection';
 import { Badge, cx } from './ui';
 import { REL_LABELS, type CrossRef, type RelType } from '../content/types';
 
-export function VerseBlock({ passage, className, compact }: { passage: Passage; className?: string; compact?: boolean }) {
+/**
+ * Verse-labelled Bible text. Verses can be tapped to select them (the action bar then offers save, memorize,
+ * practice, copy and study) unless `selectable` is false.
+ */
+export function VerseBlock({ passage, className, compact, selectable = true }: { passage: Passage; className?: string; compact?: boolean; selectable?: boolean }) {
   const showNums = useStudy((s) => s.settings.showVerseNumbers);
+  const selection = useSelection();
   const verses = passageVerses(passage);
   let lastChapter = -1;
   return (
@@ -17,11 +24,16 @@ export function VerseBlock({ passage, className, compact }: { passage: Passage; 
         const showChapter = passage.segments.length > 1 && v.chapter !== lastChapter;
         lastChapter = v.chapter;
         const gap = i > 0 && verses[i - 1].verse + 1 !== v.verse;
+        const on = selectable && isSelected(selection, v.book, v.chapter, v.verse);
+        const tap = (e: React.SyntheticEvent) => { e.stopPropagation(); selection.toggle(v.book, v.chapter, v.verse); };
         return (
           <span key={`${v.chapter}:${v.verse}`}>
             {gap && <span className="text-muted"> … </span>}
-            {showNums && <sup>{showChapter ? `${v.chapter}:${v.verse}` : v.verse}</sup>}
-            {v.omitted ? <span className="font-sans text-sm italic text-muted" title={OMITTED_NOTE}>[verse {v.verse} not in the {currentTranslation().abbreviation}] </span> : <>{v.text}{' '}</>}
+            <span {...(selectable ? { role: 'button', tabIndex: 0, 'aria-pressed': on, onClick: tap, onKeyDown: (e: React.KeyboardEvent) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), tap(e)) } : {})}
+              className={cx(selectable && 'cursor-pointer rounded box-decoration-clone transition-colors hover:bg-sunk', on && 'bg-accent-soft hover:bg-accent-soft')}>
+              {showNums && <sup>{showChapter ? `${v.chapter}:${v.verse}` : v.verse}</sup>}
+              {v.omitted ? <span className="font-sans text-sm italic text-muted" title={OMITTED_NOTE}>[verse {v.verse} not in the {currentTranslation().abbreviation}] </span> : <>{v.text}{' '}</>}
+            </span>
           </span>
         );
       })}
@@ -42,10 +54,34 @@ export function PassageCard({ ref_, passage, children, onOpen }: { ref_?: string
       <VerseBlock passage={p} />
       <TranslationNotes passage={p} />
       {children}
-      {onOpen !== false && (
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-          <button onClick={() => nav(`/passage/${encodeURIComponent(p.id)}`)} className="text-sm font-semibold text-accent">Chapter context →</button>
-          <button onClick={() => nav(`/passage/${encodeURIComponent(p.id)}?study=1`)} className="text-sm font-semibold text-accent">Word study →</button>
+      {onOpen !== false && <StudyMenu passage={p} />}
+    </div>
+  );
+}
+
+/** One "Study" link that opens three ways in: the passage page, the whole chapter, or word study. */
+export function StudyMenu({ passage }: { passage: Passage }) {
+  const [open, setOpen] = useState(false);
+  const nav = useNavigate();
+  const seg = passage.segments[0];
+  const items = [
+    { label: 'Passage', desc: 'Cross-references, comparisons and notes', to: `/passage/${encodeURIComponent(passage.id)}` },
+    { label: 'Chapter', desc: 'Read the whole chapter in the reader', to: `/read/${BOOKS[seg.book].code}/${seg.chapter}` },
+    { label: 'Word study', desc: 'Hebrew and Greek behind each word', to: `/passage/${encodeURIComponent(passage.id)}?study=1` },
+  ];
+  return (
+    <div className="mt-2">
+      <button onClick={() => setOpen(!open)} aria-expanded={open} className="text-sm font-semibold text-accent">
+        Study <span className={cx('inline-block transition', open && 'rotate-90')}>›</span>
+      </button>
+      {open && (
+        <div className="mt-2 grid gap-1.5 sm:grid-cols-3">
+          {items.map((i) => (
+            <button key={i.label} onClick={() => nav(i.to)} className="rounded-xl border border-line px-3 py-2 text-left hover:border-accent hover:bg-sunk">
+              <span className="block text-sm font-semibold text-accent">{i.label}</span>
+              <span className="block text-xs text-muted">{i.desc}</span>
+            </button>
+          ))}
         </div>
       )}
     </div>

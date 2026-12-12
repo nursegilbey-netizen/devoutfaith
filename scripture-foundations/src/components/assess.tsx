@@ -93,34 +93,62 @@ export function ShortQuestion({ q, storageKey, onDone }: { q: Extract<Question, 
 }
 
 /** Match passages to the argument each makes (cross-reference reasoning). */
+const ROUND_SIZE = 6;
+
+/** Match passages to their roles. Long lists are split into rounds of up to six, each with its own choices. */
 export function MatchExercise({ prompt, pairs, seed, onScore }: { prompt: string; pairs: { ref: string; argument: string }[]; seed: string; onScore?: (score: number) => void }) {
-  const args = useMemo(() => shuffle(pairs.map((p, i) => ({ text: p.argument, i })), seed), [seed]);
+  const rounds = useMemo(() => {
+    const n = Math.ceil(pairs.length / ROUND_SIZE);
+    const size = Math.ceil(pairs.length / n);
+    return Array.from({ length: n }, (_, r) => pairs.map((p, i) => ({ ...p, i })).slice(r * size, (r + 1) * size));
+  }, [pairs]);
+  const [round, setRound] = useState(0);
+  const [results, setResults] = useState<number[]>([]); // correct count per checked round
+  const cur = rounds[round];
+  const args = useMemo(() => shuffle(cur.map((p) => ({ text: p.argument, i: p.i })), `${seed}|${round}`), [seed, round, cur]);
   const [sel, setSel] = useState<Record<number, number>>({});
   const [checked, setChecked] = useState(false);
-  const score = pairs.filter((_, i) => sel[i] === i).length / pairs.length;
+  const correct = cur.filter((p) => sel[p.i] === p.i).length;
+  const allDone = results.length === rounds.length;
+  const total = results.reduce((a, b) => a + b, 0);
+
+  const check = () => {
+    setChecked(true);
+    const next = [...results.slice(0, round), correct];
+    setResults(next);
+    if (next.length === rounds.length) onScore?.(next.reduce((a, b) => a + b, 0) / pairs.length);
+  };
+  const nextRound = () => { setRound(round + 1); setSel({}); setChecked(false); };
+
   return (
     <div className="rounded-2xl border border-line bg-surface p-4">
-      <p className="mb-3 font-semibold">{prompt}</p>
+      <div className="mb-3 flex items-center gap-2">
+        <p className="flex-1 font-semibold">{prompt}</p>
+        {rounds.length > 1 && <Badge>Round {round + 1} of {rounds.length}</Badge>}
+      </div>
       <div className="space-y-3">
-        {pairs.map((p, i) => (
-          <div key={i}>
+        {cur.map((p) => (
+          <div key={p.i}>
             <p className="mb-1 font-serif font-semibold">{formatRef(p.ref)}</p>
-            <select value={sel[i] ?? -1} disabled={checked}
-              onChange={(e) => setSel({ ...sel, [i]: Number(e.target.value) })}
-              className={cx('min-h-12 w-full rounded-xl border px-2 text-sm', !checked ? 'border-line bg-paper' : sel[i] === i ? 'border-ok bg-ok-soft' : 'border-bad bg-bad-soft')}>
+            <select value={sel[p.i] ?? -1} disabled={checked}
+              onChange={(e) => setSel({ ...sel, [p.i]: Number(e.target.value) })}
+              className={cx('min-h-12 w-full rounded-xl border px-2 text-sm', !checked ? 'border-line bg-paper' : sel[p.i] === p.i ? 'border-ok bg-ok-soft' : 'border-bad bg-bad-soft')}>
               <option value={-1}>Choose…</option>
               {args.map((a) => <option key={a.i} value={a.i}>{a.text}</option>)}
             </select>
-            {checked && sel[i] !== i && <p className="mt-1 text-xs text-ok">Answer: {p.argument}</p>}
+            {checked && sel[p.i] !== p.i && <p className="mt-1 text-xs text-ok">Answer: {p.argument}</p>}
           </div>
         ))}
       </div>
       {!checked ? (
-        <Button className="mt-3 w-full" disabled={Object.keys(sel).length < pairs.length} onClick={() => { setChecked(true); onScore?.(score); }}>Check matches</Button>
+        <Button className="mt-3 w-full" disabled={cur.some((p) => sel[p.i] === undefined)} onClick={check}>Check matches</Button>
       ) : (
-        <div className="mt-3 flex items-center justify-between">
-          <Badge tone={score === 1 ? 'ok' : 'gold'}>{Math.round(score * pairs.length)}/{pairs.length} correct</Badge>
+        <div className="mt-3 flex items-center gap-2">
+          <Badge tone={correct === cur.length ? 'ok' : 'gold'}>{correct}/{cur.length} correct</Badge>
+          {allDone && rounds.length > 1 && <span className="text-xs text-muted">Total {total}/{pairs.length}</span>}
+          <div className="flex-1" />
           <Button small variant="ghost" onClick={() => { setChecked(false); setSel({}); }}>Try again</Button>
+          {round < rounds.length - 1 && <Button small onClick={nextRound}>Next round</Button>}
         </div>
       )}
     </div>

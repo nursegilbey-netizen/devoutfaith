@@ -217,34 +217,52 @@ function SequenceItem({ refStr, label }: { refStr: string; label: string }) {
 
 function ConnectStep({ lessonKey, lesson, onMatch }: { lessonKey: string; lesson: L; onMatch: (s: number) => void }) {
   const { authored, topic } = lesson;
+  const [revealed, setRevealed] = useState(false);
   const seqRefs = new Set((authored?.connect.sequence ?? []).map((x) => parseReference(x.ref).id));
   const others: CrossRef[] = (topic?.crossRefs ?? []).filter((x) => !seqRefs.has(parseReference(x.ref).id));
   const main = others.filter((x) => !x.challenge);
   const challenges = others.filter((x) => x.challenge);
-  const autoPairs = main.slice(0, 4).map((x) => ({ ref: x.ref, argument: x.label.charAt(0).toUpperCase() + x.label.slice(1) }));
+  const seen = new Set<string>();
+  const autoPairs = main
+    .map((x) => ({ ref: x.ref, argument: x.label.charAt(0).toUpperCase() + x.label.slice(1) }))
+    .filter((p) => !seen.has(p.argument) && (seen.add(p.argument), true));
+  const pairs = authored?.connect.match?.pairs ?? (autoPairs.length >= 3 ? autoPairs : null);
+
   return (
     <div className="space-y-4">
-      {authored ? (
-        <>
-          <div className="space-y-2">{authored.connect.sequence.map((x) => <CrossRefItem key={x.ref} x={x} />)}</div>
-          {authored.connect.match && <MatchExercise prompt={authored.connect.match.prompt} pairs={authored.connect.match.pairs} seed={lessonKey} onScore={onMatch} />}
-        </>
+      {authored?.connect.intro && <p className="text-sm text-muted">{authored.connect.intro}</p>}
+      {pairs ? (
+        <MatchExercise prompt={authored?.connect.match?.prompt ?? 'Match each passage to the theme it connects to.'} pairs={pairs} seed={lessonKey}
+          onScore={(sc) => { onMatch(sc); setRevealed(true); }} />
+      ) : null}
+
+      {pairs && !revealed ? (
+        <button onClick={() => setRevealed(true)} className="w-full rounded-2xl border border-dashed border-line p-4 text-left hover:bg-sunk">
+          <p className="font-semibold text-accent">Show the connections</p>
+          <p className="text-sm text-muted">Each passage with notes on how it relates. This reveals the matching answers, so try the exercise first.</p>
+        </button>
       ) : (
         <>
-          {autoPairs.length >= 3 && <MatchExercise prompt="Match each passage to the theme it connects to." pairs={autoPairs} seed={lessonKey} onScore={onMatch} />}
+          {authored && (
+            <div>
+              <SectionTitle>The connections</SectionTitle>
+              <div className="space-y-2">{authored.connect.sequence.map((x) => <CrossRefItem key={x.ref} x={x} />)}</div>
+            </div>
+          )}
+          {main.length > 0 && (
+            <div>
+              <SectionTitle>{authored ? 'More connections from the topic' : 'Cross-references'}</SectionTitle>
+              <div className="space-y-2">{main.map((x) => <CrossRefItem key={x.ref} x={x} />)}</div>
+            </div>
+          )}
         </>
       )}
-      {main.length > 0 && (
-        <div>
-          <SectionTitle>{authored ? 'More connections from the topic' : 'Cross-references'}</SectionTitle>
-          <div className="space-y-2">{main.map((x) => <CrossRefItem key={x.ref} x={x} />)}</div>
-        </div>
-      )}
+
       {topic && (
         <div>
           <SectionTitle>Keep in mind</SectionTitle>
-          <p className="rounded-xl bg-sunk p-3 text-sm leading-relaxed">{topic.caution}</p>
-          <div className="mt-2 space-y-2">{challenges.map((x) => <CrossRefItem key={x.ref} x={x} />)}</div>
+          <p className="rounded-xl bg-sunk p-3 text-sm leading-relaxed"><Prose text={topic.caution} /></p>
+          {(revealed || !pairs) && <div className="mt-2 space-y-2">{challenges.map((x) => <CrossRefItem key={x.ref} x={x} />)}</div>}
         </div>
       )}
     </div>

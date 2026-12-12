@@ -117,7 +117,7 @@ export default function Settings() {
           <div>
             <div className="flex justify-between text-sm"><span>Text size</span><b className="tabular-nums">{Math.round(s.fontScale * 100)}%</b></div>
             <input type="range" min={0.9} max={1.5} step={0.05} value={s.fontScale} onChange={(e) => st.updateSettings({ fontScale: Number(e.target.value) })} className="w-full accent-[var(--accent)]" aria-label="Text size" />
-            <VerseBlock passage={parseReference('John 1:1')} className="mt-1" />
+            <VerseBlock passage={parseReference('John 1:1')} className="mt-1" selectable={false} />
           </div>
           <label className="flex items-center justify-between text-sm">
             <span>Show verse numbers</span>

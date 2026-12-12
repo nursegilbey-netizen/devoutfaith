@@ -98,7 +98,7 @@ function TextCard({ passageId, onScore }: { passageId: string; onScore: (s: numb
         <Button small variant="ghost" onClick={() => setPeek(!peek)}>{peek ? 'Hide text' : 'Show text'}</Button>
       </div>
       {hint && <div className="mt-2"><ProgressiveHide passage={p} sessionSeed="review" /></div>}
-      {peek && <div className="mt-2 rounded-xl border border-line bg-surface p-3"><VerseBlock passage={p} /></div>}
+      {peek && <div className="mt-2 rounded-xl border border-line bg-surface p-3"><VerseBlock passage={p} selectable={false} /></div>}
     </div>
   );
 }

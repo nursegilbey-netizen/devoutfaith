@@ -23,6 +23,7 @@ import { cx } from './components/ui';
 import { ReadIndex, Reader } from './screens/Read';
 import Saved, { CollectionView } from './screens/Saved';
 import Practice from './screens/Practice';
+import { VerseActionBar } from './components/VerseActionBar';
 
 function useTheme() {
   const { theme, fontScale } = useStudy((s) => s.settings);
@@ -146,6 +147,7 @@ export default function App() {
     <Router>
       <BackButton />
       <TopNav />
+      <VerseActionBar />
       {/* Re-key on translation so every screen re-renders with the newly loaded text. */}
       <Routes key={loaded}>
         <Route path="/" element={<Home />} />
