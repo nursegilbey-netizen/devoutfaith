@@ -4,10 +4,10 @@ import { currentTranslation } from '../bible/bible';
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
-export function Header({ title, subtitle, back, right, children }: { title: string; subtitle?: string; back?: boolean | string; right?: ReactNode; children?: ReactNode }) {
+export function Header({ title, subtitle, back, right, children, narrowOnly }: { title: string; subtitle?: string; back?: boolean | string; right?: ReactNode; children?: ReactNode; /** Hide on wide screens, where the top menu already shows it. */ narrowOnly?: boolean }) {
   const nav = useNavigate();
   return (
-    <header className="safe-top sticky top-0 z-20 border-b border-line bg-paper/95 backdrop-blur">
+    <header className={cx('safe-top sticky top-0 z-20 border-b border-line bg-paper/95 backdrop-blur md:top-14', narrowOnly && 'md:hidden')}>
       <div className="mx-auto flex max-w-2xl items-center gap-2 px-4 pb-3 pt-2">
         {back && (
           <button
@@ -30,7 +30,7 @@ export function Header({ title, subtitle, back, right, children }: { title: stri
 }
 
 export function Page({ children, className }: { children: ReactNode; className?: string }) {
-  return <main className={cx('rise mx-auto max-w-2xl px-4 pb-28 pt-4', className)}>{children}</main>;
+  return <main className={cx('rise mx-auto max-w-2xl px-4 pb-28 pt-4 md:pb-12', className)}>{children}</main>;
 }
 
 export function Card({ children, className, onClick }: { children: ReactNode; className?: string; onClick?: () => void }) {

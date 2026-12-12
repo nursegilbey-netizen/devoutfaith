@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { TranslationId } from '../bible/bible';
 import type { TraditionId } from '../content/traditions';
-import { newCard, rateCard, cardKind, type Grade, type StoredCard, Rating } from './scheduler';
+import { newCard, rateCard, cardKind, cardId, State, type Grade, type StoredCard, Rating } from './scheduler';
 
 export type Theme = 'system' | 'light' | 'dark';
 export type ComparisonMode = 'hide' | 'mine' | 'all';
@@ -40,6 +40,36 @@ export interface LessonProgress {
   completedAt?: string;
 }
 
+/** A verse or passage saved into a collection. */
+export interface CollectionItem {
+  passageId: string;
+  note?: string;
+  addedAt: string;
+}
+
+/** A named set of saved verses: a topic, category or particular study. */
+export interface Collection {
+  id: string;
+  name: string;
+  description?: string;
+  createdAt: string;
+  items: CollectionItem[];
+}
+
+/** A verse the learner chose to memorize. Its review cards live in `cards`. */
+export interface MemorizeEntry {
+  addedAt: string;
+  /** Set when the learner marks it memorized by hand. */
+  memorizedAt?: string;
+}
+
+export type MemorizeStatus = 'due' | 'learning' | 'memorized';
+
+export interface ReaderPosition {
+  book: number;
+  chapter: number;
+}
+
 export interface StudyState {
   settings: Settings;
   cards: Record<string, StoredCard>;
@@ -55,6 +85,9 @@ export interface StudyState {
   reflections: Record<string, string>;
   activityDays: string[];
   lastLesson?: string;
+  collections: Record<string, Collection>;
+  memorize: Record<string, MemorizeEntry>;
+  readerPos?: ReaderPosition;
 
   updateSettings: (s: Partial<Settings>) => void;
   ensureCards: (ids: string[]) => void;
@@ -67,6 +100,18 @@ export interface StudyState {
   completeLesson: (key: string) => void;
   saveReflection: (key: string, text: string) => void;
   markActive: () => void;
+  setReaderPos: (pos: ReaderPosition) => void;
+  createCollection: (name: string, description?: string) => string;
+  updateCollection: (id: string, patch: { name?: string; description?: string }) => void;
+  deleteCollection: (id: string) => void;
+  saveToCollection: (collectionId: string, passageId: string, note?: string) => void;
+  removeFromCollection: (collectionId: string, passageId: string) => void;
+  setItemNote: (collectionId: string, passageId: string, note: string) => void;
+  moveItem: (collectionId: string, passageId: string, delta: number) => void;
+  memorizeAdd: (passageIds: string[]) => void;
+  /** Removes a verse from the memorize list; its review cards go too unless `keepCards` (curriculum passages). */
+  memorizeRemove: (passageId: string, keepCards?: boolean) => void;
+  setMemorized: (passageId: string, memorized: boolean) => void;
   importData: (data: Partial<StudyState>) => void;
   reset: () => void;
 }
@@ -105,7 +150,12 @@ const initial = () => ({
   reflections: {} as Record<string, string>,
   activityDays: [] as string[],
   lastLesson: undefined as string | undefined,
+  collections: {} as Record<string, Collection>,
+  memorize: {} as Record<string, MemorizeEntry>,
+  readerPos: undefined as ReaderPosition | undefined,
 });
+
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 const addDay = (days: string[]) => {
   const t = todayKey();
@@ -157,12 +207,76 @@ export const useStudy = create<StudyState>()(
       },
       saveReflection: (key, text) => set({ reflections: { ...get().reflections, [key]: text } }),
       markActive: () => set({ activityDays: addDay(get().activityDays) }),
+      setReaderPos: (pos) => set({ readerPos: pos }),
+      createCollection: (name, description) => {
+        const id = newId();
+        const c: Collection = { id, name: name.trim() || 'Untitled collection', description: description?.trim() || undefined, createdAt: new Date().toISOString(), items: [] };
+        set({ collections: { ...get().collections, [id]: c } });
+        return id;
+      },
+      updateCollection: (id, patch) => {
+        const c = get().collections[id];
+        if (c) set({ collections: { ...get().collections, [id]: { ...c, ...patch, name: (patch.name ?? c.name).trim() || c.name } } });
+      },
+      deleteCollection: (id) => {
+        const { [id]: _gone, ...rest } = get().collections;
+        set({ collections: rest });
+      },
+      saveToCollection: (cid, pid, note) => {
+        const c = get().collections[cid];
+        if (!c) return;
+        const existing = c.items.find((i) => i.passageId === pid);
+        const items = existing
+          ? c.items.map((i) => (i.passageId === pid && note !== undefined ? { ...i, note: note || undefined } : i))
+          : [...c.items, { passageId: pid, note: note || undefined, addedAt: new Date().toISOString() }];
+        set({ collections: { ...get().collections, [cid]: { ...c, items } } });
+      },
+      removeFromCollection: (cid, pid) => {
+        const c = get().collections[cid];
+        if (c) set({ collections: { ...get().collections, [cid]: { ...c, items: c.items.filter((i) => i.passageId !== pid) } } });
+      },
+      setItemNote: (cid, pid, note) => {
+        const c = get().collections[cid];
+        if (c) set({ collections: { ...get().collections, [cid]: { ...c, items: c.items.map((i) => (i.passageId === pid ? { ...i, note: note || undefined } : i)) } } });
+      },
+      moveItem: (cid, pid, delta) => {
+        const c = get().collections[cid];
+        if (!c) return;
+        const i = c.items.findIndex((x) => x.passageId === pid);
+        const j = i + delta;
+        if (i < 0 || j < 0 || j >= c.items.length) return;
+        const items = [...c.items];
+        [items[i], items[j]] = [items[j], items[i]];
+        set({ collections: { ...get().collections, [cid]: { ...c, items } } });
+      },
+      memorizeAdd: (pids) => {
+        const memorize = { ...get().memorize };
+        const cards = { ...get().cards };
+        for (const pid of pids) {
+          if (!memorize[pid]) memorize[pid] = { addedAt: new Date().toISOString() };
+          for (const kind of ['text', 'ref'] as const) {
+            const id = cardId(kind, pid);
+            if (!cards[id]) cards[id] = newCard();
+          }
+        }
+        set({ memorize, cards });
+      },
+      memorizeRemove: (pid, keepCards) => {
+        const { [pid]: _gone, ...memorize } = get().memorize;
+        if (keepCards) return set({ memorize });
+        const { [cardId('text', pid)]: _t, [cardId('ref', pid)]: _r, ...cards } = get().cards;
+        set({ memorize, cards });
+      },
+      setMemorized: (pid, memorized) => {
+        const e = get().memorize[pid];
+        if (e) set({ memorize: { ...get().memorize, [pid]: { ...e, memorizedAt: memorized ? new Date().toISOString() : undefined } } });
+      },
       importData: (data) => set({ ...initial(), ...data, settings: migrateSettings(data.settings) }),
       reset: () => set(initial()),
     }),
     {
       name: 'scripture-foundations',
-      version: 2,
+      version: 3,
       migrate: (persisted) => {
         const p = (persisted ?? {}) as Partial<StudyState>;
         return { ...p, settings: migrateSettings(p.settings) } as StudyState;
@@ -212,3 +326,16 @@ export function masterySummary(s: Pick<StudyState, 'textMastery' | 'refMastery' 
 
 export const isSuccess = (r: Grade) => r !== Rating.Again;
 export const kindLabel = (id: string) => ({ text: 'Wording', ref: 'Reference', q: 'Understanding' })[cardKind(id)];
+
+/** Where a memorized verse stands: due for review, still being learned, or memorized (marked by hand or well established). */
+export function memorizeStatus(pid: string, state: Pick<StudyState, 'memorize' | 'cards'>, now = new Date()): MemorizeStatus {
+  const card = state.cards[cardId('text', pid)];
+  if (card && card.state !== State.New && new Date(card.due) <= now) return 'due';
+  if (state.memorize[pid]?.memorizedAt) return 'memorized';
+  if (card && card.state === State.Review && card.stability >= 21) return 'memorized';
+  return 'learning';
+}
+
+/** Collections that contain a passage. */
+export const collectionsWith = (pid: string, collections: Record<string, Collection>) =>
+  Object.values(collections).filter((c) => c.items.some((i) => i.passageId === pid));

@@ -190,15 +190,20 @@ describe('Memorization engine', () => {
 });
 
 describe('Scheduling', () => {
-  it('due dates change after ratings and Easy schedules further than Again', () => {
+  it('uses whole days, and the three choices differ from the first review', () => {
     const now = new Date('2026-01-01T12:00:00Z');
-    const c = newCard(now);
-    const again = rateCard(c, Rating.Again, now);
-    const easy = rateCard(c, Rating.Easy, now);
-    expect(new Date(easy.due).getTime()).toBeGreaterThan(new Date(again.due).getTime());
-    expect(easy.due).not.toBe(c.due);
-    const later = rateCard(easy, Rating.Good, new Date(easy.due));
-    expect(new Date(later.due).getTime()).toBeGreaterThan(new Date(easy.due).getTime());
+    const days = (c: { due: string }, from: Date) => Math.round((new Date(c.due).getTime() - from.getTime()) / 86400000);
+    expect(days(rateCard(newCard(now), Rating.Again, now), now)).toBe(1);
+    expect(days(rateCard(newCard(now), Rating.Hard, now), now)).toBe(2);
+    const first = rateCard(newCard(now), Rating.Good, now);
+    expect(days(first, now)).toBe(3);
+    const t2 = new Date(first.due);
+    const second = rateCard(first, Rating.Good, t2);
+    expect(days(second, t2)).toBe(8);
+    expect(days(rateCard(first, Rating.Again, t2), t2)).toBe(1);
+    expect(days(rateCard(first, Rating.Hard, t2), t2)).toBeLessThan(8);
+    const t3 = new Date(second.due);
+    expect(days(rateCard(second, Rating.Good, t3), t3)).toBe(20);
   });
 });
 

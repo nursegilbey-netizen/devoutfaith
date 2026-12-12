@@ -104,3 +104,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* Pointer cursor on everything clickable (Tailwind v4 no longer sets it on buttons). */
+@layer base {
+  button:not(:disabled), [role='button'], summary, select, label:has(> input[type='radio']), label:has(> input[type='checkbox']),
+  input[type='radio'], input[type='checkbox'], input[type='range'] {
+    cursor: pointer;
+  }
+  button:disabled, [aria-disabled='true'] { cursor: not-allowed; }
+}

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { formatPassage, passageFromId } from '../bible/reference';
 import { lessonForQuestion, questionById } from '../content';
-import { cardKey, cardKind, newCard, Rating, suggestRating, type Grade } from '../study/scheduler';
+import { cardKey, cardKind, newCard, Rating, suggestRating, whenAgain, type Grade } from '../study/scheduler';
 import { RatingButtons } from '../components/RatingButtons';
 import { dueCardIds, kindLabel, useStudy } from '../study/store';
 import { Badge, Button, Card, cx, Header, Page, pct } from '../components/ui';
@@ -35,10 +35,11 @@ export default function Review() {
           <Card className="text-center">
             <p className="font-serif text-2xl font-semibold">{done.length ? 'Session complete' : 'All caught up'}</p>
             <p className="mt-2 text-muted">
-              {done.length ? `${done.length} reviewed · ${ok} remembered · ${done.length - ok} coming back soon.` : 'Nothing is due right now. Complete a lesson or add passages from the passage viewer.'}
+              {done.length ? `${done.length} reviewed · ${ok} remembered · ${done.length - ok} coming back tomorrow.` : 'Nothing is due right now. What’s coming up is listed below.'}
             </p>
             <Button className="mt-4" onClick={() => nav('/')}>Back to dashboard</Button>
           </Card>
+          <ComingUp />
           <p className="mt-4 text-center text-xs text-muted">Daily review cap: {st.settings.dailyReviewCap} · change it in <Link className="text-accent" to="/settings">Settings</Link>.</p>
         </Page>
       </>
@@ -115,6 +116,41 @@ function QuestionCard({ qid, onScore }: { qid: string; onScore: (s: number) => v
       ) : (
         <Card><p>{q.stem}</p></Card>
       )}
+    </div>
+  );
+}
+
+/** What is scheduled next, grouped by day, so new lesson and memorize items are visible before they are due. */
+function ComingUp() {
+  const cards = useStudy((s) => s.cards);
+  const now = new Date();
+  const upcoming = Object.entries(cards)
+    .filter(([, c]) => new Date(c.due) > now)
+    .sort(([, a], [, b]) => +new Date(a.due) - +new Date(b.due));
+  if (!upcoming.length) return <p className="mt-4 text-center text-sm text-muted">Nothing scheduled yet. Finish a lesson, or tap a verse in the Bible reader and choose Memorize.</p>;
+  const groups = new Map<string, string[]>();
+  for (const [id, c] of upcoming.slice(0, 60)) {
+    const k = whenAgain(new Date(c.due), now);
+    groups.set(k, [...(groups.get(k) ?? []), id]);
+  }
+  const label = (id: string) => {
+    const kind = cardKind(id), key = cardKey(id);
+    if (kind === 'q') return `Question: ${lessonForQuestion(key)?.title ?? 'understanding'}`;
+    try { return `${formatPassage(passageFromId(key))} · ${kind === 'text' ? 'wording' : 'reference'}`; } catch { return key; }
+  };
+  return (
+    <div className="mt-5">
+      <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted">Coming up</p>
+      <div className="space-y-3">
+        {[...groups].map(([when, ids]) => (
+          <div key={when} className="overflow-hidden rounded-2xl border border-line bg-surface">
+            <p className="bg-sunk px-4 py-1.5 text-xs font-semibold">{when} · {ids.length}</p>
+            <ul className="divide-y divide-line">
+              {ids.map((id) => <li key={id} className="px-4 py-2 text-sm">{label(id)}</li>)}
+            </ul>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

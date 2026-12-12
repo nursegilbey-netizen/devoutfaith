@@ -8,7 +8,8 @@ import { comparisonsForPassage, linksFor, topicsForPassage } from '../content';
 import { Comparisons } from '../components/assess';
 import { REL_LABELS, type RelType } from '../content/types';
 import { cardId } from '../study/scheduler';
-import { useStudy } from '../study/store';
+import { collectionsWith, useStudy } from '../study/store';
+import { SaveSheet } from '../components/SaveSheet';
 import { Badge, Button, Chip, cx, Header, Page, SectionTitle } from '../components/ui';
 import { CrossRefItem, TranslationNotes, VerseBlock } from '../components/Scripture';
 
@@ -27,6 +28,7 @@ export default function PassageView() {
   const [typeFilter, setTypeFilter] = useState<RelType | 'all'>('all');
   const [testament, setTestament] = useState<'all' | 'OT' | 'NT'>('all');
   const st = useStudy();
+  const [saving, setSaving] = useState(false);
 
   if (!passage) return <><Header title="Passage" back /><Page><p>That reference could not be found.</p></Page></>;
 
@@ -39,6 +41,8 @@ export default function PassageView() {
   });
   const topics = topicsForPassage(passage);
   const inReview = !!st.cards[cardId('text', passage.id)];
+  const inMemorize = !!st.memorize[passage.id];
+  const savedIn = collectionsWith(passage.id, st.collections);
   const chapters = [...new Set(passage.segments.map((s) => `${s.book}:${s.chapter}`))];
 
   const goChapter = (delta: number) => {
@@ -92,12 +96,15 @@ export default function PassageView() {
 
         <TranslationNotes passage={passage} />
 
-        <div className="mt-3 flex gap-2">
-          <Button variant={inReview ? 'secondary' : 'primary'} small disabled={inReview}
-            onClick={() => st.ensureCards([cardId('text', passage.id), cardId('ref', passage.id)])}>
-            {inReview ? '✓ In your review queue' : 'Add to my reviews'}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button small variant={inMemorize ? 'secondary' : 'primary'} onClick={() => (inMemorize ? nav('/saved') : st.memorizeAdd([passage.id]))}>
+            {inMemorize ? '✓ On your memorize list' : inReview ? 'Add to memorize list' : 'Memorize this'}
           </Button>
+          <Button small variant="secondary" onClick={() => nav(`/practice/${encodeURIComponent(passage.id)}`)}>Practice</Button>
+          <Button small variant="secondary" onClick={() => setSaving(true)}>{savedIn.length ? `✓ Saved (${savedIn.length})` : 'Save to collection'}</Button>
+          <Button small variant="ghost" onClick={() => nav(`/read/${BOOKS[seg.book].code}/${seg.chapter}`)}>Open in reader</Button>
         </div>
+        {saving && <SaveSheet passageId={passage.id} onClose={() => setSaving(false)} />}
 
         {topics.length > 0 && (
           <>

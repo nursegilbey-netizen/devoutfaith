@@ -23,8 +23,8 @@ export default function Settings() {
   const [msg, setMsg] = useState('');
 
   const exportData = async () => {
-    const { settings, cards, events, textMastery, refMastery, questions, crossRef, lessons, reflections, activityDays } = useStudy.getState();
-    const json = JSON.stringify({ app: 'scripture-foundations', exportedAt: new Date().toISOString(), settings, cards, events, textMastery, refMastery, questions, crossRef, lessons, reflections, activityDays }, null, 1);
+    const { settings, cards, events, textMastery, refMastery, questions, crossRef, lessons, reflections, activityDays, collections, memorize, readerPos } = useStudy.getState();
+    const json = JSON.stringify({ app: 'scripture-foundations', exportedAt: new Date().toISOString(), settings, cards, events, textMastery, refMastery, questions, crossRef, lessons, reflections, activityDays, collections, memorize, readerPos }, null, 1);
     const name = `scripture-foundations-${new Date().toISOString().slice(0, 10)}.json`;
     try {
       if (Capacitor.isNativePlatform()) {

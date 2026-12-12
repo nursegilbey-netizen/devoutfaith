@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { CATEGORIES, LESSONS, TOPICS, categoryById, lessonKeyForTopic, resolveLesson, topicsInCategory } from '../content';
 import { formatRef } from '../bible/reference';
+import { BOOKS } from '../bible/books';
 import { dueCardIds, masterySummary, streak, todayKey, useStudy } from '../study/store';
 import { Header, Meter, Page, SectionTitle } from '../components/ui';
 
@@ -25,7 +26,7 @@ export default function Home() {
 
   return (
     <>
-      <Header title="Scripture Foundations"
+      <Header title="Scripture Foundations" narrowOnly
         right={
           <div className="flex items-center gap-1">
             <Link to="/search" aria-label="Search" className="grid h-10 w-10 place-items-center rounded-full hover:bg-sunk">
@@ -65,14 +66,25 @@ export default function Home() {
           </Link>
         )}
 
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <Link to={st.readerPos ? `/read/${BOOKS[st.readerPos.book].code}/${st.readerPos.chapter}` : '/read'} className="rounded-2xl border border-line bg-surface px-4 py-3 hover:border-muted/40">
+            <p className="text-xs font-bold uppercase tracking-wide text-muted">{st.readerPos ? 'Continue reading' : 'Read the Bible'}</p>
+            <p className="mt-0.5 font-serif text-lg font-semibold">{st.readerPos ? `${BOOKS[st.readerPos.book].name === 'Psalms' ? 'Psalm' : BOOKS[st.readerPos.book].name} ${st.readerPos.chapter}` : 'Genesis to Revelation'}</p>
+          </Link>
+          <Link to="/saved" className="rounded-2xl border border-line bg-surface px-4 py-3 hover:border-muted/40">
+            <p className="text-xs font-bold uppercase tracking-wide text-muted">My verses</p>
+            <p className="mt-0.5 font-serif text-lg font-semibold">{Object.keys(st.memorize).length ? `${Object.keys(st.memorize).length} memorizing` : 'Save & memorize'}</p>
+          </Link>
+        </div>
+
         {/* 2 — full lessons */}
         <SectionTitle>Featured lessons</SectionTitle>
-        <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
+        <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0">
           {LESSONS.map((l) => {
             const cat = categoryById(Number(l.topicIds[0].split('.')[0]));
             return (
               <button key={l.id} onClick={() => nav(`/lesson/${l.id}`)}
-                className="w-64 shrink-0 snap-start overflow-hidden rounded-2xl border border-line bg-surface text-left">
+                className="w-64 shrink-0 snap-start md:w-auto overflow-hidden rounded-2xl border border-line bg-surface text-left">
                 <div className="h-1" style={{ background: cat.color }} />
                 <div className="p-4">
                   <p className="font-serif text-lg font-semibold leading-snug">{l.memorize.map(formatRef).join(' + ')}</p>

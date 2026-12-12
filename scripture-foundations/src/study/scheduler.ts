@@ -24,7 +24,15 @@ export const cardId = (kind: CardKind, key: string) => `${kind}:${key}`;
 export const cardKind = (id: string) => id.split(':')[0] as CardKind;
 export const cardKey = (id: string) => id.slice(id.indexOf(':') + 1);
 
-const scheduler = fsrs(generatorParameters({ enable_fuzz: false, request_retention: 0.9, maximum_interval: 3650 }));
+/**
+ * Day-based schedule for memorization: no same-day repeats (learning steps off), and a 95% recall target,
+ * with first reviews tuned so the three choices differ from the start.
+ */
+const params = generatorParameters({ enable_fuzz: false, request_retention: 0.95, maximum_interval: 365, learning_steps: [], relearning_steps: [] });
+// First-review stability (days) for Forgot / Partly / Got it / (unused) Easy, so the first choice already matters:
+// tomorrow, in 2 days, or in 3 days. Later gaps grow from there (about 8, 20, 44 days for "Got it").
+params.w = [0.4, 4, 8, 15, ...params.w.slice(4)];
+const scheduler = fsrs(params);
 
 const toStored = (c: Card): StoredCard => ({
   due: new Date(c.due).toISOString(),
@@ -64,7 +72,6 @@ export function previewIntervals(card: StoredCard, now = new Date()): Record<Gra
 
 /** Map an objective score (0..1) to a suggested FSRS rating. */
 export function suggestRating(score: number): Grade {
-  if (score >= 0.98) return Rating.Easy;
   if (score >= 0.85) return Rating.Good;
   if (score >= 0.6) return Rating.Hard;
   return Rating.Again;
@@ -82,20 +89,20 @@ export function humanInterval(due: Date, now = new Date()): string {
   return `${(days / 365).toFixed(1)}y`;
 }
 
-/** Plain-language labels for the four FSRS ratings. */
+/** The three self-ratings offered, in plain words. (FSRS's fourth, "Easy", is not used.) */
+export const RATING_CHOICES = [Rating.Again, Rating.Hard, Rating.Good] as Grade[];
 export const RATING_LABEL: Record<Grade, string> = {
   [Rating.Again]: 'Forgot it',
-  [Rating.Hard]: 'Struggled',
+  [Rating.Hard]: 'Partly',
   [Rating.Good]: 'Got it',
-  [Rating.Easy]: 'Knew it well',
+  [Rating.Easy]: 'Got it',
 } as Record<Grade, string>;
 
-/** "See again in 10 minutes", "Tomorrow", "In 3 days" — when this item will come back. */
+/** "Tomorrow", "In 3 days", "In 2 weeks" — when this item will come back. */
 export function whenAgain(due: Date, now = new Date()): string {
-  const mins = Math.max(1, Math.round((due.getTime() - now.getTime()) / 60000));
-  if (mins < 60) return `Again in ${mins} min`;
-  const hrs = Math.round(mins / 60);
-  if (hrs < 20) return `Again in ${hrs} hr${hrs === 1 ? '' : 's'}`;
+  const hrs = (due.getTime() - now.getTime()) / 3600000;
+  if (hrs < 1) return 'Now';
+  if (hrs < 20) return 'Later today';
   const days = Math.max(1, Math.round(hrs / 24));
   if (days === 1) return 'Tomorrow';
   if (days < 14) return `In ${days} days`;

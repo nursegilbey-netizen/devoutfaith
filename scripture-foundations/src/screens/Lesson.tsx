@@ -10,7 +10,8 @@ import { CrossRefItem, PassageCard, VerseBlock } from '../components/Scripture';
 import { PhraseOrder, ProgressiveHide, ReadChunks, RefRecall, TypedRecall } from '../components/memorize';
 import { MatchExercise, MCQuestion, Perspectives, ShortQuestion } from '../components/assess';
 import { useStudy } from '../study/store';
-import { cardId, newCard, Rating, suggestRating, type Grade } from '../study/scheduler';
+import { cardId, newCard, Rating, suggestRating, whenAgain, type Grade } from '../study/scheduler';
+import { MemorizeTrainer } from '../components/MemorizeTrainer';
 import { RatingButtons } from '../components/RatingButtons';
 
 type StepId = 'overview' | 'read' | 'context' | 'memorize' | 'understand' | 'connect' | 'apply' | 'review';
@@ -79,7 +80,7 @@ export default function Lesson() {
           </div>
         )}
         {cur === 'context' && <ContextStep lesson={lesson} passages={passages} onAnswer={answer} />}
-        {cur === 'memorize' && <MemorizeStep passages={passages} onTyped={recordTyped} onRef={recordRef} typed={typed} refs={refs} />}
+        {cur === 'memorize' && <MemorizeTrainer passages={passages} onTyped={recordTyped} onRef={recordRef} typed={typed} refs={refs} />}
         {cur === 'understand' && authored && (
           <div className="space-y-4">
             {authored.questions.map((q) =>
@@ -93,7 +94,7 @@ export default function Lesson() {
         {cur === 'apply' && <ApplyStep lessonKey={key} lesson={lesson} />}
         {cur === 'review' && (
           <ReviewStep lessonKey={key} passages={passages} typed={typed} refs={refs} answers={answers} matchScore={matchScore}
-            onFinish={() => { st.completeLesson(key); nav(topic ? `/topic/${topic.id}` : '/'); }} />
+            onFinish={() => nav(topic ? `/topic/${topic.id}` : '/')} />
         )}
 
         <div className="mt-8 flex gap-2">
@@ -214,47 +215,6 @@ function SequenceItem({ refStr, label }: { refStr: string; label: string }) {
   );
 }
 
-type Mode = 'read' | 'hide' | 'order' | 'type' | 'ref';
-const MODES: { id: Mode; label: string }[] = [
-  { id: 'read', label: 'Read & chunk' }, { id: 'hide', label: 'Hide words' }, { id: 'order', label: 'Order phrases' }, { id: 'type', label: 'Type it' }, { id: 'ref', label: 'Reference' },
-];
-
-function MemorizeStep({ passages, onTyped, onRef, typed, refs }: {
-  passages: Passage[]; onTyped: (p: Passage, a: number, whole: boolean) => void; onRef: (p: Passage, s: number) => void; typed: Record<string, number>; refs: Record<string, number>;
-}) {
-  const [pi, setPi] = useState(0);
-  const [mode, setMode] = useState<Mode>('read');
-  const p = passages[pi];
-  return (
-    <div>
-      {passages.length > 1 && (
-        <div className="mb-3 flex gap-1.5 overflow-x-auto pb-1">
-          {passages.map((x, i) => <Chip key={x.id} active={i === pi} onClick={() => setPi(i)}>{formatPassage(x)}</Chip>)}
-        </div>
-      )}
-      <div className="mb-4 grid grid-cols-5 gap-1 rounded-xl bg-sunk p-1">
-        {MODES.map((m) => (
-          <button key={m.id} onClick={() => setMode(m.id)} aria-pressed={mode === m.id}
-            className={cx('rounded-lg px-1 py-2 text-[0.7rem] font-semibold leading-tight', mode === m.id ? 'bg-surface text-ink shadow-sm' : 'text-muted')}>
-            {m.label}
-          </button>
-        ))}
-      </div>
-      <div className="mb-3 flex gap-2 text-xs">
-        <Badge tone={typed[p.id] !== undefined ? (typed[p.id] >= 0.85 ? 'ok' : 'gold') : 'neutral'}>Typed: {pct(typed[p.id])}</Badge>
-        <Badge tone={refs[p.id] !== undefined ? (refs[p.id] === 1 ? 'ok' : 'gold') : 'neutral'}>Reference: {pct(refs[p.id])}</Badge>
-      </div>
-      <div key={`${p.id}-${mode}`}>
-        {mode === 'read' && <><p className="mb-2 font-serif text-lg font-semibold">{formatPassage(p)}</p><ReadChunks passage={p} /></>}
-        {mode === 'hide' && <><p className="mb-2 font-serif text-lg font-semibold">{formatPassage(p)}</p><ProgressiveHide passage={p} /></>}
-        {mode === 'order' && <><p className="mb-2 font-serif text-lg font-semibold">{formatPassage(p)}</p><PhraseOrder passage={p} /></>}
-        {mode === 'type' && <TypedRecall passage={p} onResult={(a, whole) => onTyped(p, a, whole)} />}
-        {mode === 'ref' && <RefRecall passage={p} onResult={(g) => onRef(p, g.score)} />}
-      </div>
-    </div>
-  );
-}
-
 function ConnectStep({ lessonKey, lesson, onMatch }: { lessonKey: string; lesson: L; onMatch: (s: number) => void }) {
   const { authored, topic } = lesson;
   const seqRefs = new Set((authored?.connect.sequence ?? []).map((x) => parseReference(x.ref).id));
@@ -356,48 +316,89 @@ function ReviewStep({ lessonKey, passages, typed, refs, answers, matchScore, onF
   lessonKey: string; passages: Passage[]; typed: Record<string, number>; refs: Record<string, number>; answers: Record<string, boolean>; matchScore: number | null; onFinish: () => void;
 }) {
   const st = useStudy();
+  const nav = useNavigate();
   const [ratings, setRatings] = useState<Record<string, Grade>>({});
+  const [finished, setFinished] = useState(false);
   const items = passages.flatMap((p) => [
-    { id: cardId('text', p.id), label: `${formatPassage(p)} — the words`, score: typed[p.id] ?? st.textMastery[p.id] },
-    { id: cardId('ref', p.id), label: `${formatPassage(p)} — where it is found`, score: refs[p.id] ?? st.refMastery[p.id] },
+    { id: cardId('text', p.id), label: `${formatPassage(p)}: wording`, score: typed[p.id] ?? st.textMastery[p.id] },
+    { id: cardId('ref', p.id), label: `${formatPassage(p)}: reference`, score: refs[p.id] ?? st.refMastery[p.id] },
   ]);
   const qids = Object.keys(answers);
   const correct = qids.filter((q) => answers[q]).length;
+  const ratingFor = (i: { id: string; score?: number }) => ratings[i.id] ?? (i.score !== undefined ? suggestRating(i.score) : Rating.Again);
 
   const finish = () => {
-    const all = items.map((i) => ({ ...i, rating: ratings[i.id] ?? (i.score !== undefined ? suggestRating(i.score) : Rating.Again) }));
-    st.ensureCards([...all.map((a) => a.id), ...qids.map((q) => cardId('q', q))]);
-    all.forEach((a) => st.rate(a.id, a.rating, a.score));
+    st.ensureCards([...items.map((a) => a.id), ...qids.map((q) => cardId('q', q))]);
+    items.forEach((a) => st.rate(a.id, ratingFor(a), a.score));
     qids.forEach((q) => st.rate(cardId('q', q), answers[q] ? Rating.Good : Rating.Again, answers[q] ? 1 : 0));
-    onFinish();
+    st.memorizeAdd(passages.map((p) => p.id));
+    st.completeLesson(lessonKey);
+    setFinished(true);
+    window.scrollTo(0, 0);
   };
+
+  if (finished) {
+    const cards = useStudy.getState().cards;
+    return (
+      <div className="space-y-4">
+        <Card className="text-center">
+          <p className="font-serif text-2xl font-semibold">Lesson complete</p>
+          <p className="mt-1 text-sm text-muted">These are now in your daily review and on your memorize list in My verses.</p>
+        </Card>
+        <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+          {[...items, ...qids.map((q) => ({ id: cardId('q', q), label: 'Understanding question', score: answers[q] ? 1 : 0 }))].map((i) => (
+            <div key={i.id} className="flex items-center gap-2 px-4 py-2.5 text-sm">
+              <span className="flex-1">{i.label}</span>
+              <span className="font-semibold">{cards[i.id] ? whenAgain(new Date(cards[i.id].due)) : ''}</span>
+            </div>
+          ))}
+        </div>
+        <div className="flex gap-2">
+          <Button className="flex-1" onClick={onFinish}>Done</Button>
+          <Button variant="secondary" onClick={() => nav('/saved')}>My verses</Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2">
-        <Stat label="Wording" value={avg(passages.map((p) => typed[p.id]))} />
-        <Stat label="References" value={avg(passages.map((p) => refs[p.id]))} />
-        <Stat label="Understanding" value={qids.length ? correct / qids.length : undefined} />
-        <Stat label="Connections" value={matchScore ?? undefined} />
+      <div>
+        <p className="font-semibold">Your results from this lesson</p>
+        <p className="text-sm text-muted">Each score comes from an earlier step. A dash means you skipped that exercise.</p>
       </div>
-      <p className="font-semibold">How well do you know it?</p>
-      {items.map((i) => {
-        const card = st.cards[i.id] ?? newCard();
-        const suggested = i.score !== undefined ? suggestRating(i.score) : undefined;
-        return (
-          <Card key={i.id}>
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="font-semibold">{i.label}</span>
-              {i.score !== undefined && <span className="text-xs text-muted">{pct(i.score)}</span>}
+      <div className="grid grid-cols-2 gap-2">
+        <Stat label="Wording" value={avg(passages.map((p) => typed[p.id]))} source="Typing the passage from memory (Memorize step)" />
+        <Stat label="Reference" value={avg(passages.map((p) => refs[p.id]))} source="Naming the book, chapter and verses (Memorize step)" />
+        <Stat label="Understanding" value={qids.length ? correct / qids.length : undefined} source={qids.length ? `${correct} of ${qids.length} questions right (Understand step)` : 'Questions in the Understand step'} />
+        <Stat label="Connections" value={matchScore ?? undefined} source="Matching passages to how they relate (Connect step)" />
+      </div>
+
+      <Card>
+        <p className="font-semibold">What happens next</p>
+        <p className="mt-1 text-sm">
+          Finishing adds {passages.length === 1 ? 'this passage' : `these ${passages.length} passages`} to your daily review and your memorize list
+          {qids.length ? `, along with the ${qids.length} understanding question${qids.length === 1 ? '' : 's'}` : ''}. Each passage is reviewed two ways: recalling its <b>wording</b> and recalling its <b>reference</b>.
+        </p>
+      </Card>
+
+      {items.length > 0 && (
+        <div className="space-y-2">
+          <p className="font-semibold">How well do you know it right now?</p>
+          <p className="text-xs text-muted">These are the same three choices as in Review. Your scores pre-select one; change it if it feels wrong. Each button shows when that item comes back.</p>
+          {items.map((i) => (
+            <div key={i.id} className="rounded-xl border border-line bg-surface p-3">
+              <div className="mb-2 flex items-center justify-between gap-2 text-sm">
+                <span className="font-semibold">{i.label}</span>
+                {i.score !== undefined && <span className="text-xs text-muted">scored {pct(i.score)}</span>}
+              </div>
+              <RatingButtons card={st.cards[i.id] ?? newCard()} chosen={ratingFor(i)} onPick={(r) => setRatings({ ...ratings, [i.id]: r })} compact />
             </div>
-            <RatingButtons card={card} suggested={suggested} chosen={ratings[i.id]} onPick={(r) => setRatings({ ...ratings, [i.id]: r })} compact />
-          </Card>
-        );
-      })}
-      {qids.length > 0 && (
-        <p className="text-sm text-muted">{correct}/{qids.length} understanding questions correct — {qids.length - correct ? 'missed ones will come back soon.' : 'they’ll return for spaced review.'}</p>
+          ))}
+        </div>
       )}
-      <Button className="w-full" onClick={finish}>Finish lesson & schedule reviews</Button>
+
+      <Button className="w-full" onClick={finish}>Finish lesson</Button>
     </div>
   );
 }
@@ -406,11 +407,12 @@ const avg = (xs: (number | undefined)[]) => {
   const v = xs.filter((x): x is number => x !== undefined);
   return v.length ? v.reduce((a, b) => a + b, 0) / v.length : undefined;
 };
-function Stat({ label, value }: { label: string; value?: number }) {
+function Stat({ label, value, source }: { label: string; value?: number; source: string }) {
   return (
     <div className="rounded-xl border border-line bg-surface p-3">
-      <p className="text-xs text-muted">{label}</p>
+      <p className="text-xs font-semibold text-muted">{label}</p>
       <p className="text-2xl font-semibold tabular-nums">{value === undefined ? '—' : pct(value)}</p>
+      <p className="mt-0.5 text-[0.7rem] leading-snug text-muted">{source}</p>
     </div>
   );
 }
