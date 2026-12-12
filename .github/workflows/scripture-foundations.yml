@@ -57,6 +57,33 @@ jobs:
           name: scripture-foundations-debug-apk
           path: scripture-foundations/android/app/build/outputs/apk/debug/app-debug.apk
 
+      # Signed release build, once the signing secrets exist: an APK that installs as an update over
+      # earlier signed builds, and an AAB for Google Play. Repository secrets:
+      # ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+      - name: Build signed release APK and bundle
+        if: ${{ env.KEYSTORE != '' }}
+        env:
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          cd android
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          ./gradlew assembleRelease bundleRelease \
+            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.keystore" \
+            -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          rm "$RUNNER_TEMP/release.keystore"
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ env.KEYSTORE != '' }}
+        with:
+          name: scripture-foundations-release
+          path: |
+            scripture-foundations/android/app/build/outputs/apk/release/app-release.apk
+            scripture-foundations/android/app/build/outputs/bundle/release/app-release.aab
+
       # Each push to main publishes the APK on the repository's Releases page, so it can be
       # downloaded directly on a phone. Latest build, always:
       # https://github.com/nursegilbey-netizen/devoutfaith/releases/latest/download/scripture-foundations.apk
@@ -67,30 +94,14 @@ jobs:
         run: |
           VERSION=$(grep -m1 versionName android/app/build.gradle | sed 's/.*"\(.*\)".*/\1/')
           TAG="app-v${VERSION}-build${{ github.run_number }}"
-          cp android/app/build/outputs/apk/debug/app-debug.apk scripture-foundations.apk
+          SIGNED=android/app/build/outputs/apk/release/app-release.apk
+          if [ -f "$SIGNED" ]; then cp "$SIGNED" scripture-foundations.apk; KIND="Signed build: installs as an update over earlier signed builds."
+          else cp android/app/build/outputs/apk/debug/app-debug.apk scripture-foundations.apk; KIND="Test build (temporary signing key): uninstall the previous version first."; fi
           gh release create "$TAG" scripture-foundations.apk \
             --target "${{ github.sha }}" --latest \
             --title "Scripture Foundations ${VERSION} (build ${{ github.run_number }})" \
-            --notes "Android test build from commit ${{ github.sha }}. Download scripture-foundations.apk below and open it on your phone to install."
+            --notes "${KIND} Commit ${{ github.sha }}. Download scripture-foundations.apk below and open it on your phone to install."
 
-      # Optional signed bundle for Google Play. Add repository secrets:
-      # ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
-      - name: Build signed release bundle (AAB)
-        if: ${{ env.KEYSTORE != '' }}
-        working-directory: scripture-foundations/android
-        run: |
-          echo "$KEYSTORE" | base64 -d > release.keystore
-          ./gradlew bundleRelease \
-            -Pandroid.injected.signing.store.file=$PWD/release.keystore \
-            -Pandroid.injected.signing.store.password='${{ secrets.ANDROID_KEYSTORE_PASSWORD }}' \
-            -Pandroid.injected.signing.key.alias='${{ secrets.ANDROID_KEY_ALIAS }}' \
-            -Pandroid.injected.signing.key.password='${{ secrets.ANDROID_KEY_PASSWORD }}'
-
-      - uses: actions/upload-artifact@v7
-        if: ${{ env.KEYSTORE != '' }}
-        with:
-          name: scripture-foundations-release-aab
-          path: scripture-foundations/android/app/build/outputs/bundle/release/app-release.aab
 
   # Publishes the website to Hostinger on every push to main, independently of the Android build.
   # Repository secrets: FTP_SERVER, FTP_USERNAME, FTP_PASSWORD.
